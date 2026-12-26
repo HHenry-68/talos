@@ -1,6 +1,6 @@
 // Offline app shell. Serves the saved copy at once and refreshes it in the background.
 // Requests to other origins are never touched or stored.
-const CACHE = 'talos-v3';
+const CACHE = 'talos-v4';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'assets/interface.webp',
   'assets/fonts/roboto-condensed-latin-400-normal.woff2', 'assets/fonts/roboto-condensed-latin-600-normal.woff2',

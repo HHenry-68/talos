@@ -55,7 +55,10 @@ export class SentenceSplitter {
         this.inCode = false;
         continue;
       }
-      const end = this.findEnd(fence < 0 ? this.buffer.length : fence);
+      const limit = fence < 0 ? this.buffer.length : fence;
+      const stop = this.findEnd(limit);
+      const clause = this.findClause(stop > 0 ? stop : limit);
+      const end = clause > 0 && !(stop > 0 && stop < 90) ? clause : stop;
       if (end > 0) {
         this.queue(this.buffer.slice(0, end));
         this.buffer = this.buffer.slice(end);
@@ -66,6 +69,13 @@ export class SentenceSplitter {
       this.buffer = this.buffer.slice(fence + 3);
       this.inCode = true;
     }
+  }
+
+  // A long opening sentence starts at its first comma instead of waiting for the full stop.
+  findClause(limit) {
+    if (!this.first || this.pending) return -1;
+    const match = this.buffer.slice(0, limit).match(/^[^\n[\]()`*【]{30,}?[,;:](?=\s)/);
+    return match ? match[0].length : -1;
   }
 
   findEnd(limit) {

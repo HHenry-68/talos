@@ -5,7 +5,7 @@ import { systemPrompt } from './prompt.js';
 import { verifiedSearch } from './search.js';
 import { route, claimsScore } from './verify.js';
 import { toolSchemas, runTool } from '../tools/index.js';
-import { scoreTool, fetchScores, describeGames } from '../tools/scores.js';
+import { scoreTool, fetchScores, describeGames, planScores } from '../tools/scores.js';
 import { aboutMe, history, recentHistory, remember } from '../storage/memory.js';
 import { provider, activeModel } from './providers.js';
 import { isReady } from '../net/endpoints.js';
@@ -16,7 +16,7 @@ export const UNVERIFIED = "I couldn't confirm that with a live source, so I won'
 
 class NeedsChecking extends Error {}
 
-export async function ask(text, { signal, onText, onActivity, onRestart } = {}) {
+export async function ask(text, { signal, onText, onActivity, onRestart, onLookup } = {}) {
   if (!(await isReady('grok'))) throw new ServiceError('nokey');
   const started = performance.now();
   const sources = new Map();
@@ -27,11 +27,11 @@ export async function ask(text, { signal, onText, onActivity, onRestart } = {}) 
     { role: 'user', content: text },
   ];
   let latency = 0;
-  const heard = () => { latency ||= Math.round(performance.now() - started); };
+  const show = (delta) => { latency ||= Math.round(performance.now() - started); onText?.(delta); };
 
   const call = (request, stream) => streamResponse({ prompt_cache_key: cacheKey, max_turns: 6, ...request }, {
     signal,
-    onText(delta) { heard(); stream?.(delta); },
+    onText: stream,
     onItem(item, phase) {
       if (phase === 'added') onActivity?.(item.type);
       for (const part of item.content ?? []) {
@@ -42,19 +42,36 @@ export async function ask(text, { signal, onText, onActivity, onRestart } = {}) 
     },
   });
 
+  let told = false;
+  const lookingUp = () => { if (!told) { told = true; onLookup?.(); } };
+
   // Web search is mandatory here. Without the provider's record of a search, there is no answer.
   async function live(messages = input, { allowScores = true } = {}) {
     if (!search.length) return { reply: UNVERIFIED };
     onActivity?.('web_search');
-    const found = await verifiedSearch({ input: messages, signal });
+    lookingUp();
+    // Text arrives here only once a search is on record. Without a scoreboard, hold it to check for scores.
+    const found = await verifiedSearch({ input: messages, signal, ...(allowScores && { onText: show }) });
     if (!found.searched || !found.text.trim() || (!allowScores && claimsScore(found.text))) return { reply: UNVERIFIED };
     for (const [url, title] of found.sources) sources.set(url, title);
-    return { reply: found.text, verified: true };
+    return { reply: found.text, verified: true, shown: allowScores };
   }
 
-  // The model only picks the league, team and dates. The scores are worded from the feed itself.
+  // Plain questions go straight to the feed. For the rest, the model picks the league, team and dates.
+  // Either way the scores are worded from the feed itself.
   async function scores() {
     onActivity?.('web_search');
+    const plan = planScores(text);
+    if (plan) {
+      try {
+        const data = await fetchScores(plan, signal);
+        if (data.games.length) {
+          sources.set(data.source, 'ESPN');
+          return { reply: describeGames(data), verified: true };
+        }
+      } catch (error) { if (signal?.aborted) throw error; }
+    }
+    lookingUp();
     const items = await call({ input, tools: [scoreTool], tool_choice: 'required' });
     const request = items.find((item) => item.type === 'function_call');
     let data;
@@ -81,7 +98,7 @@ export async function ask(text, { signal, onText, onActivity, onRestart } = {}) 
         reply += joined;
         // A score appearing in an unplanned answer gets looked up before it is shown.
         if (claimsScore(reply)) throw new NeedsChecking();
-        onText?.(joined);
+        show(joined);
       });
       const calls = output.filter((item) => item.type === 'function_call');
       if (!calls.length) break;
@@ -107,7 +124,7 @@ export async function ask(text, { signal, onText, onActivity, onRestart } = {}) 
   if (!result) result = kind === 'scores' ? await scores() : await live();
   const { reply, verified = false, shown } = result;
   if (!reply.trim()) throw new ServiceError('interrupted');
-  if (!shown) onText?.(reply);
+  if (!shown) show(reply);
   await remember(text, reply, { kind: result.kind ?? kind, verified });
   return { reply, sources, latency };
 }

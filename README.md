@@ -78,6 +78,7 @@ Things to try:
 - **Scores come from ESPN's public scoreboard, never from the AI**, which can invent them. The feed is unofficial and could change or stop. Covered: NFL, college football, NBA, WNBA, men's college basketball, MLB, NHL, Premier League, MLS.
 - **News, prices and similar questions need proof of a search.** If the AI service has no record of one, Talos says it couldn't confirm the answer. A searched answer can still be wrong, so check the linked sources when it matters.
 - **The win chance** is worked out from betting odds. It is not a prediction by Talos.
+- **Speed:** ordinary answers and simple scores start speaking within about a second or two on a good connection. News needs a real web search, so Talos says "Let me check" first and answers a few seconds later.
 - **Costs:** Grok bills for tokens and for each search. "Low" thinking effort is the cheapest and quickest.
 - The Performance panel shows real figures a web page can read: frame rate, battery, app memory and network. The small charts are part of the artwork and carry no data.
 

@@ -105,3 +105,33 @@ export function describeGames({ league, when, games }) {
   const lead = { recent: `Here are the latest ${league} games.`, today: `Here is today in the ${league}.`, upcoming: `Coming up in the ${league}:`, date: `${league} games that day:` }[when];
   return `${lead}\n\n${games.map((game) => `- ${describeGame(game, the)}`).join('\n')}`;
 }
+
+const NICKNAMES = {
+  nfl: '49ers bears bengals bills broncos browns buccaneers chargers chiefs colts commanders cowboys dolphins eagles falcons jaguars lions packers patriots raiders rams ravens saints seahawks steelers texans titans vikings',
+  nba: 'lakers celtics warriors knicks bulls cavaliers mavericks nuggets pistons rockets clippers grizzlies bucks timberwolves pelicans 76ers spurs raptors wizards',
+  mlb: 'yankees dodgers mets cubs astros braves phillies padres orioles guardians mariners brewers',
+  nhl: 'bruins penguins blackhawks oilers canucks canadiens flyers sabres predators',
+};
+const LEAGUE_WORDS = { nfl: /\bnfl\b/i, nba: /\bnba\b/i, wnba: /\bwnba\b/i, mlb: /\bmlb\b/i, nhl: /\bnhl\b/i, mls: /\bmls\b/i, 'premier-league': /\bpremier league\b/i };
+
+// Reads simple questions ("did the Bengals win?") without the AI. Returns null when unsure.
+export function planScores(text, now = new Date()) {
+  if (text.length > 90 || /\b(college|state|university|how many|record|standings|season|ever|week|month|year|ago|week \d+|stats?|points?|touchdowns?|goals?|should|will|would|could|predict\w*|think|why|best|worst|who scored|bowl|series|finals|playoffs?|on|against|vs|versus|(mon|tues|wednes|thurs|fri|satur|sun)days?|since|before|after|\d{4})\b/i.test(text)) return null;
+  const words = new Set(text.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+  const teams = Object.entries(NICKNAMES).flatMap(([league, names]) => names.split(' ').filter((name) => words.has(name)).map((team) => ({ league, team })));
+  const leagues = Object.keys(LEAGUE_WORDS).filter((league) => LEAGUE_WORDS[league].test(text));
+  if (teams.length > 1 || leagues.length > 1 || (teams[0] && leagues[0] && teams[0].league !== leagues[0])) return null;
+  const league = teams[0]?.league ?? leagues[0];
+  if (!league) return null;
+  const plan = { league, team: teams[0]?.team };
+  // A league question naming a team not listed above needs the AI to sort out.
+  if (!plan.team && /\b(did|do|does) the\b/i.test(text)) return null;
+  if (/\b(yesterday|last night)\b/i.test(text)) {
+    return { ...plan, when: 'date', date: day(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) };
+  }
+  if (/\b(today|tonight)\b/i.test(text)) return { ...plan, when: 'today' };
+  if (/\btomorrow\b/i.test(text)) return null;
+  if (/\b(next|upcoming|when (do|does|is|are))\b/i.test(text)) return { ...plan, when: 'upcoming' };
+  if (/\b(scores?|won|win|beat|lost|lose|results?|latest|last)\b/i.test(text)) return { ...plan, when: 'recent' };
+  return null;
+}

@@ -2,11 +2,48 @@
 import { settings } from '../storage/settings.js';
 import { endpoint, isReady } from '../net/endpoints.js';
 import { errorFrom, ServiceError } from '../ai/grok.js';
+import { get, set } from '../storage/db.js';
 import { audioContext, makeAnalyser, meter } from './audio.js';
 
 const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows 5 at once)
 
-export async function synthesize(text, signal) {
+const RATE = 24000; // 16-bit mono samples a second
+
+// Audio that can be played while it is still arriving.
+class Clip {
+  chunks = [];
+  bytes = [];
+  done = false;
+  left = null; // half a sample, when a network chunk splits one
+  waiting = [];
+
+  add(bytes) {
+    this.bytes.push(bytes);
+    if (this.left) { bytes = Uint8Array.of(...this.left, ...bytes); this.left = null; }
+    if (bytes.length % 2) { this.left = bytes.slice(-1); bytes = bytes.slice(0, -1); }
+    if (bytes.length) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      this.chunks.push(Float32Array.from({ length: bytes.length / 2 }, (_, i) => view.getInt16(i * 2, true) / 32768));
+    }
+    this.wake();
+  }
+  end() { this.done = true; this.wake(); }
+  wake() { for (const resolve of this.waiting.splice(0)) resolve(); }
+
+  // The next chunk of samples, or null at the end.
+  async next(index, signal) {
+    while (index >= this.chunks.length && !this.done && !signal?.aborted) {
+      await new Promise((resolve) => {
+        this.waiting.push(resolve);
+        signal?.addEventListener('abort', resolve, { once: true });
+      });
+    }
+    return signal?.aborted ? null : this.chunks[index] ?? null;
+  }
+}
+
+// Resolves as soon as Fish starts sending audio; the rest keeps arriving in the background.
+export async function synthesize(text, signal, onDone) {
   const { fishVoice, fishModel } = settings();
   const { url, headers } = await endpoint('fish', '/v1/tts');
   let response;
@@ -15,8 +52,8 @@ export async function synthesize(text, signal) {
       method: 'POST', signal,
       headers: { ...headers, 'Content-Type': 'application/json', model: fishModel },
       body: JSON.stringify({
-        text, reference_id: fishVoice || undefined, format: 'mp3', mp3_bitrate: 128,
-        latency: fishModel === 's3-pro' ? 'low' : 'balanced', normalize: true,
+        text, reference_id: fishVoice || undefined, format: 'pcm', sample_rate: RATE,
+        latency: fishModel === 's3-pro' ? 'low' : 'balanced', chunk_length: 100, normalize: true,
       }),
     });
   } catch (error) {
@@ -24,7 +61,52 @@ export async function synthesize(text, signal) {
     throw new ServiceError(navigator.onLine ? 'unreachable' : 'offline');
   }
   if (!response.ok) throw await errorFrom(response);
-  return audioContext().decodeAudioData(await response.arrayBuffer());
+  const clip = new Clip();
+  const reader = response.body.getReader();
+  const pull = async () => {
+    try {
+      for (let part = await reader.read(); !part.done; part = await reader.read()) clip.add(part.value);
+      onDone?.(clip);
+    } catch { /* play what arrived */ } finally { clip.end(); }
+  };
+  pull();
+  if (!(await clip.next(0, signal)) && !signal?.aborted) throw new ServiceError('server');
+  return clip;
+}
+
+// Schedules chunks back to back. Resolves when the last one has been heard.
+export async function playClip(clip, output, signal, onStart, onNode) {
+  const ctx = audioContext();
+  let at = 0;
+  let ended = Promise.resolve();
+  for (let i = 0; ; i++) {
+    const samples = await clip.next(i, signal);
+    if (!samples) break;
+    const buffer = ctx.createBuffer(1, samples.length, RATE);
+    buffer.copyToChannel(samples, 0);
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.connect(output);
+    if (at < ctx.currentTime) at = ctx.currentTime + 0.06; // a small cushion at the start or after a gap
+    node.start(at);
+    at += buffer.duration;
+    ended = new Promise((resolve) => { node.onended = resolve; signal?.addEventListener('abort', resolve, { once: true }); });
+    onNode?.(node);
+    if (!i) onStart?.();
+  }
+  await ended;
+}
+
+// Short stock phrases are kept on this device, so they play at once after the first use.
+async function stockClip(text, signal) {
+  const { fishVoice, fishModel } = settings();
+  const key = `speech:${fishModel}:${fishVoice}:${text}`;
+  const saved = await get(key).catch(() => null);
+  if (!saved) return synthesize(text, signal, (clip) => { new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {}); });
+  const clip = new Clip();
+  clip.add(new Uint8Array(saved));
+  clip.end();
+  return clip;
 }
 
 const FISH_ERRORS = {
@@ -38,9 +120,10 @@ const FISH_ERRORS = {
 export const explainFish = (error) => FISH_ERRORS[error?.kind] ?? 'Fish Audio had a problem.';
 
 export class Speaker {
-  constructor({ onStart, onIdle, onNotice }) {
-    Object.assign(this, { onStart, onIdle, onNotice });
+  constructor({ onStart, onIdle, onNotice, onWaiting }) {
+    Object.assign(this, { onStart, onIdle, onNotice, onWaiting });
     this.queue = [];
+    this.nodes = new Set();
     this.running = false;
     this.open = false;
     this.synthLevel = 0;
@@ -54,9 +137,10 @@ export class Speaker {
     this.open = true;
   }
 
-  say(text) {
+  // stock: a fixed phrase worth keeping on this device.
+  say(text, { stock = false } = {}) {
     if (!this.open) return;
-    this.queue.push({ text });
+    this.queue.push({ text, stock });
     this.prefetch();
     if (!this.running) this.run(this.controller);
   }
@@ -74,8 +158,8 @@ export class Speaker {
     this.queue = [];
     this.open = false;
     this.running = false;
-    try { this.node?.stop(); } catch { /* already stopped */ }
-    this.node = null;
+    for (const node of this.nodes) try { node.stop(); } catch { /* already stopped */ }
+    this.nodes.clear();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
 
@@ -83,14 +167,14 @@ export class Speaker {
     if (this.useFallback) return;
     for (const item of this.queue.slice(0, PREFETCH)) {
       if (item.audio) continue;
-      item.audio = this.fetchAudio(item.text, this.controller.signal);
+      item.audio = this.fetchAudio(item, this.controller.signal);
       item.audio.catch(() => {}); // handled when its turn to play comes
     }
   }
 
-  async fetchAudio(text, signal) {
+  async fetchAudio({ text, stock }, signal) {
     if (!(await isReady('fish'))) throw new ServiceError('nokey');
-    return synthesize(text, signal);
+    return stock ? stockClip(text, signal) : synthesize(text, signal);
   }
 
   async run(controller) {
@@ -98,10 +182,10 @@ export class Speaker {
     const { signal } = controller;
     while (this.queue.length && !signal.aborted) {
       const item = this.queue[0];
-      let buffer = null;
+      let clip = null;
       if (!this.useFallback) {
         this.prefetch();
-        try { buffer = await item.audio; } catch (error) {
+        try { clip = await item.audio; } catch (error) {
           if (signal.aborted) return;
           this.useFallback = true;
           this.onNotice?.(error.kind === 'nokey'
@@ -112,30 +196,24 @@ export class Speaker {
       if (signal.aborted) return;
       this.queue.shift();
       this.prefetch();
-      if (buffer) await this.play(buffer, signal);
+      if (clip) await this.play(clip, signal);
       else await this.speakLocally(item.text, signal);
     }
     if (signal.aborted) return;
     this.running = false;
-    if (!this.open) this.onIdle?.();
+    if (this.open) this.onWaiting?.();
+    else this.onIdle?.();
   }
 
-  play(buffer, signal) {
-    const ctx = audioContext();
+  play(clip, signal) {
     if (!this.analyser) {
       this.analyser = makeAnalyser();
-      this.analyser.connect(ctx.destination);
+      this.analyser.connect(audioContext().destination);
       this.meter = meter(this.analyser, 3.5);
     }
-    return new Promise((resolve) => {
-      const node = ctx.createBufferSource();
-      node.buffer = buffer;
-      node.connect(this.analyser);
-      node.onended = resolve;
-      signal.addEventListener('abort', resolve, { once: true });
-      this.node = node;
-      node.start();
-      this.onStart?.(this.meter);
+    return playClip(clip, this.analyser, signal, () => this.onStart?.(this.meter), (node) => {
+      this.nodes.add(node);
+      node.addEventListener('ended', () => this.nodes.delete(node));
     });
   }
 

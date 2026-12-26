@@ -25,6 +25,7 @@ const prompt = $('prompt');
 const animation = new Animation($('fx'));
 const chat = new Chat();
 const panels = new Panels(animation);
+let activity = LABELS.thinking; // what to show while an answer is on its way
 let turn = null; // AbortController for the request in flight
 
 function setState(state, source = null, label = LABELS[state]) {
@@ -44,6 +45,7 @@ function toast(message, { alarm = false, ms = 6000 } = {}) {
 
 const speaker = new Speaker({
   onStart: (source) => setState('speaking', source),
+  onWaiting: () => { if (turn) setState('thinking', null, activity); }, // caught up with the answer so far
   onIdle: () => { if (!turn && stage.dataset.state !== 'listening') setState('idle'); },
   onNotice: (message) => toast(message),
 });
@@ -85,6 +87,7 @@ async function send(text) {
   chat.show();
   chat.add('user', text);
   const view = chat.stream();
+  activity = LABELS.thinking;
   setState('thinking');
   const aloud = settings().voiceOn;
   if (aloud) speaker.begin();
@@ -103,9 +106,12 @@ async function send(text) {
         if (aloud) { speaker.begin(); splitter = new SentenceSplitter((sentence) => speaker.say(sentence)); }
         setState('thinking');
       },
+      // Searches take a few seconds, so say so out loud rather than leave a silence.
+      onLookup() { if (turn === mine && aloud) speaker.say(LOOKUPS[lookups++ % LOOKUPS.length], { stock: true }); },
       onActivity(type) {
-        if (turn !== mine || stage.dataset.state !== 'thinking') return;
-        setState('thinking', null, /search|browser|custom_tool/.test(type) ? 'SEARCHING' : LABELS.thinking);
+        if (turn !== mine) return;
+        activity = /search|browser|custom_tool/.test(type) ? 'SEARCHING' : LABELS.thinking;
+        if (stage.dataset.state === 'thinking') setState('thinking', null, activity);
       },
     });
     view.finish(sources);
@@ -123,6 +129,10 @@ async function send(text) {
     setState('idle');
   }
 }
+
+const LOOKUPS = ['Let me check.', 'Looking that up.', 'One moment.'];
+let lookups = 0;
+addEventListener('talos:wait', ({ detail }) => toast(`The AI service's usage limit was reached. Continuing in ${detail} seconds.`, { ms: detail * 1000 }));
 
 let refreshing = false;
 async function updateFeeds() {

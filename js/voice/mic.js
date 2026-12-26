@@ -37,6 +37,7 @@ export class Mic {
     session.continuous = hold;
     let final = '';
     let interim = '';
+    let sent = false;
     session.onresult = (event) => {
       final = '';
       interim = '';
@@ -45,6 +46,13 @@ export class Mic {
         else interim += result[0].transcript;
       }
       this.onInterim?.(`${final}${interim}`.trim());
+      // Chrome can take a while to close the session; the final words are enough to go on.
+      if (!hold && final.trim() && !interim && !sent && !session.cancelled) {
+        sent = true;
+        this.stopMeter();
+        this.onFinal?.(final.trim());
+        session.stop();
+      }
     };
     session.onerror = (event) => {
       if (PROBLEMS[event.error]) this.onProblem?.(PROBLEMS[event.error]);
@@ -54,7 +62,8 @@ export class Mic {
       this.active = null;
       this.stopMeter();
       const text = `${final}${interim}`.trim();
-      if (text && !session.cancelled) this.onFinal?.(text);
+      if (sent) { /* already on its way */ }
+      else if (text && !session.cancelled) this.onFinal?.(text);
       else this.onEnd?.();
       this.resumeWake();
     };

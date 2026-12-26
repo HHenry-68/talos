@@ -2,7 +2,7 @@ import { PROVIDERS, providerFor, provider, activeModel } from '../ai/providers.j
 import { settings, saveSettings, parseVoiceId } from '../storage/settings.js';
 import { grokFetch, errorFrom } from '../ai/grok.js';
 import { explain } from '../ai/errors.js';
-import { synthesize, explainFish } from '../voice/tts.js';
+import { synthesize, playClip, explainFish } from '../voice/tts.js';
 import { audioContext } from '../voice/audio.js';
 
 const dialog = document.getElementById('settings');
@@ -79,13 +79,10 @@ export function initSettings() {
 
   document.getElementById('test-fish').onclick = () => test(document.getElementById('fish-result'), async () => {
     const ctx = audioContext();
-    let buffer;
-    try { buffer = await synthesize('Talos online. At your service.'); }
+    let clip;
+    try { clip = await synthesize('Talos online. At your service.'); }
     catch (error) { throw fail(explainFish(error)); }
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.connect(ctx.destination);
-    node.start();
+    playClip(clip, ctx.destination);
     return settings().fishVoice ? 'Voice works.' : 'Works, but with a default voice. Add a voice model ID.';
   });
 }

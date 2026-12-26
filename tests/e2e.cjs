@@ -26,12 +26,10 @@ const call = (name, args) => {
   const items = [{ type: 'reasoning', id: 'r1', summary: [], encrypted_content: 'opaque' }, { type: 'function_call', id: 'f1', call_id: 'c1', name, arguments: JSON.stringify(args) }];
   return sse([...items.map((item) => ({ type: 'response.output_item.done', item })), { type: 'response.completed', response: { status: 'completed', output: items } }]);
 };
-// One second of quiet 440 Hz, as WAV (the browser decodes by content, not name).
+// One second of quiet 440 Hz, as raw 16-bit samples.
 function tone() {
-  const rate = 8000, n = rate, b = Buffer.alloc(44 + n * 2);
-  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) b.writeInt16LE(6000 * Math.sin((i / rate) * 440 * Math.PI * 2), 44 + i * 2);
+  const n = 24000, b = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) b.writeInt16LE(6000 * Math.sin((i / n) * 440 * Math.PI * 2), i * 2);
   return b;
 }
 
@@ -68,7 +66,6 @@ function tone() {
     if (request.url().endsWith('/models')) return route.fulfill({ headers: cors, json: { data: [{ id: 'grok-4.7' }] } });
     grok.push({ headers: request.headers(), body: request.postDataJSON() });
     const next = script.shift();
-    if (next.choices) return route.fulfill({ headers: cors, json: next });
     if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: next.error } });
     route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
   });
@@ -91,7 +88,6 @@ function tone() {
     if (request.url().endsWith('/models')) return route.fulfill({ headers: cors, json: { data: [{ id: 'openai/gpt-oss-120b' }] } });
     groq.push({ url: request.url(), headers: request.headers(), body: request.postDataJSON() });
     const next = script.shift();
-    if (next.choices) return route.fulfill({ headers: cors, json: next });
     if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: { message: next.error } } });
     route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
   });
@@ -100,7 +96,7 @@ function tone() {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     fish.push({ headers: request.headers(), body: request.postDataJSON() });
     if (fishStatus !== 200) return route.fulfill({ status: fishStatus, headers: cors, json: { status: fishStatus, message: 'Invalid Token' } });
-    route.fulfill({ headers: { ...cors, 'content-type': 'audio/mpeg' }, body: tone() });
+    route.fulfill({ headers: { ...cors, 'content-type': 'audio/pcm' }, body: tone() });
   });
   const state = (want) => page.waitForFunction((s) => document.getElementById('stage').dataset.state === s, want, { timeout: 12000 });
   const say = async (text) => { await page.fill('#prompt', text); await page.press('#prompt', 'Enter'); };
@@ -139,7 +135,9 @@ function tone() {
     assert.equal(body.store, false);
     assert.match(body.input[0].content, /^You are Talos/);
     assert.deepEqual(body.tools, [{ type: 'web_search' }, { type: 'x_search' }]);
-    assert.equal(fish[0].body.text, 'The council approved the plan on Sunday.');
+    assert.equal(fish[0].body.text, 'Let me check.', 'speaks before the search is back');
+    assert.equal(fish[0].body.format, 'pcm');
+    assert.equal(fish[1].body.text, 'The council approved the plan on Sunday.');
     assert.equal(fish[0].body.reference_id, '933563129e564b19a115bedd57b7406a');
     assert.equal(fish[0].headers.model, 's3-pro-free');
     assert.ok(fish.every((f) => !/http|\*/.test(f.body.text)));
@@ -252,7 +250,10 @@ function tone() {
     assert.equal(groq[2].body.input.at(-1).type, 'function_call_output');
 
     // Groq searches go through Chat Completions, whose server-side record is the proof and the source list.
-    const found = (content, urls) => ({ choices: [{ message: { content, executed_tools: urls && [{ index: 0, type: 'browser_search', arguments: '{}', output: 'page text', search_results: { results: urls.map((url) => ({ url, title: 'T' })) } }] } }] });
+    const found = (content, urls) => ([
+      ...(urls ? [{ executed_tools: [{ index: 0, type: 'browser_search', arguments: '{}' }] }, { executed_tools: [{ index: 0, type: 'browser_search', arguments: '{}', output: 'page text', search_results: { results: urls.map((url) => ({ url, title: 'T' })) } }] }] : []),
+      ...content.match(/[\s\S]{1,7}/g).map((c) => ({ content: c })),
+    ].map((delta) => `data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`).join('') + 'data: [DONE]\n\n');
     script = [found('Here you go:\n```json\n' + JSON.stringify({ world: ['X', 'Y', 'Z'] }) + '\n```', ['https://apnews.com/a'])];
     await page.click('[data-hotspot=worldPanel]');
     await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Z');
@@ -301,17 +302,19 @@ function tone() {
   const lastIs = (part) => page.waitForFunction((p) => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent.includes(p), part);
   await step('never invents a score', async () => {
     // The exact failure reported: a made-up final for a game that has not been played.
-    script = [call('get_scores', { league: 'nfl', when: 'recent' })];
+    const asked = grok.length;
+    script = [];
     await say('What is the latest NFL game score?');
     await lastIs('Seattle Seahawks beat the Los Angeles Rams 20-13');
     assert.doesNotMatch(await last(), /28.17|Colts/);
-    assert.equal(grok.at(-1).body.tool_choice, 'required');
+    assert.equal(grok.length, asked, 'plain score questions skip the AI');
     await state('idle');
 
     script = [call('get_scores', { league: 'nfl', team: 'Bengals', when: 'recent' })];
-    await say('Did the Bengals win?');
+    await say('Did Cincinnati win their last football game?');
     await lastIs("That one hasn't been played yet.");
     assert.match(await last(), /Cincinnati Bengals beat the Houston Texans 31-10/);
+    assert.equal(grok.at(-1).body.tool_choice, 'required');
     await state('idle');
 
     // A score slipped into an ordinary answer is caught, withdrawn, and looked up.

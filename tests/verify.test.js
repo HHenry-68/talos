@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { route, claimsScore, scorePairs } from '../js/ai/verify.js';
-import { readGames, pickGames, favorite, describeGame } from '../js/tools/scores.js';
+import { readGames, pickGames, favorite, describeGame, planScores } from '../js/tools/scores.js';
 
 test('routes live questions to a lookup and leaves the rest alone', () => {
   const cases = {
@@ -31,10 +31,26 @@ test('unplayed games never carry a score', () => {
 
 test('only the provider record proves a search', async () => {
   globalThis.localStorage ??= { getItem: () => null, setItem() {} };
-  const { readExecuted, keepRealLinks } = await import('../js/ai/search.js');
+  const { readExecuted, keepRealLinks, Gate } = await import('../js/ai/search.js');
   assert.equal(readExecuted(undefined).searched, false);
   assert.equal(readExecuted([{ type: 'browser_search', arguments: '{}' }]).searched, false);
   const { searched, sources } = readExecuted([{ type: 'browser_search', arguments: '{}', output: 'Title https://a.com/x text' }]);
   assert.ok(searched && sources.has('https://a.com/x'));
   assert.equal(keepRealLinks('See [A](https://a.com/x) and [B](https://b.com).', sources), 'See [A](https://a.com/x) and B.');
+
+  const out = [];
+  const gate = new Gate((text) => out.push(text), (text) => keepRealLinks(text, sources));
+  for (const c of 'Rates held. See [B. Co](https://b.com). Sources matter.\nSources: [Z](https://z.com). More.') gate.push(c);
+  assert.equal(out.length, 0, 'silent until a search is proven');
+  gate.prove();
+  assert.equal(gate.end().trim(), 'Rates held. See B. Co. Sources matter.');
+});
+
+test('plain score questions need no AI; unclear ones do', () => {
+  const now = new Date(2026, 11, 26, 12);
+  assert.deepEqual(planScores('What was the latest NFL score?', now), { league: 'nfl', team: undefined, when: 'recent' });
+  assert.deepEqual(planScores('Did the Bengals win?', now), { league: 'nfl', team: 'bengals', when: 'recent' });
+  assert.equal(planScores('When do the Lakers play next?', now).when, 'upcoming');
+  assert.equal(planScores('Who won in the NBA last night?', now).date, '2026-12-25');
+  for (const text of ['Did the Giants win?', 'Did the Bengals beat the Colts?', 'Who won Super Bowl 50?', 'How many games have the Bengals won?', 'Did the Bengals win on Sunday?', 'Will the Bengals win tonight?']) assert.equal(planScores(text, now), null, text);
 });

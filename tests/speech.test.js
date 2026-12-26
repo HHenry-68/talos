@@ -28,3 +28,8 @@ test('never speaks citations, links, code, markdown or emoji', () => {
 test('leaves ordinary text alone', () => {
   assert.equal(toSpeech('Use snake_case_names and 2 * 3.'), 'Use snake_case_names and 2 3.');
 });
+
+test('starts a long opening sentence at its first comma', () => {
+  const text = 'The council approved the new budget late on Friday, which means that several road projects can now begin in the spring as planned.';
+  assert.deepEqual(split(text), ['The council approved the new budget late on Friday,', 'which means that several road projects can now begin in the spring as planned.']);
+});

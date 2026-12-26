@@ -100,6 +100,7 @@ export async function postAI(path, body, signal) {
   }
   // A short rate-limit wait, or a tool call the model garbled, is worth one quiet retry.
   if (error.kind === 'tool' || (error.kind === 'rate' && error.retryIn !== null && error.retryIn <= MAX_WAIT)) {
+    if (error.retryIn > 1) dispatchEvent(new CustomEvent('talos:wait', { detail: Math.ceil(error.retryIn) }));
     await pause(error.retryIn ? error.retryIn + 0.5 : 0, signal);
     response = await send();
     if (response.ok) return response;
