@@ -16,7 +16,11 @@ export default {
     if (request.method !== 'GET') return new Response('Only GET is supported', { status: 405, headers });
     try {
       // Cloudflare may reuse a copy for up to 20 seconds, to go easy on the feed.
-      const feed = await fetch(FEED, { cf: { cacheTtl: 20, cacheEverything: true } });
+      const feed = await fetch(FEED, {
+        // The feed refuses requests that don't name a program, and Workers don't by default.
+        headers: { 'User-Agent': 'NewsRelay/1.0 (RSS reader)', 'Accept': 'application/rss+xml, text/xml' },
+        cf: { cacheTtl: 20, cacheEverything: true },
+      });
       if (!feed.ok) return new Response(`Feed answered ${feed.status}`, { status: 502, headers });
       headers.set('Content-Type', 'text/xml; charset=utf-8');
       return new Response(feed.body, { headers });
