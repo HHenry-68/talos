@@ -3,9 +3,8 @@
 import { LEAGUES, FEED, NICKNAMES, LEAGUE_WORDS } from './scores.js';
 import { parseFeed } from './feed.js';
 
-// The relay's address, such as https://talos-news.example.workers.dev/. Also list it in the CSP in index.html.
-// Empty means no relay: use the saved copy.
-const RELAY = '';
+// The relay's address, also listed in the CSP in index.html. Empty means no relay: use the saved copy.
+const RELAY = 'https://talos-news.henrymarkhamlin.workers.dev/';
 const BLEACHER = 'https://raw.githubusercontent.com/HHenry-68/talos/headlines/bleacher-report.json';
 const HOSTS = { ESPN: /^https:\/\/(www\.)?espn\.com\//, 'Bleacher Report': /^https:\/\/bleacherreport\.com\// };
 const HOUR = 36e5;

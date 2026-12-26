@@ -82,6 +82,8 @@ function tone() {
   await context.route('https://raw.githubusercontent.com/**', (route) => route.fulfill({ headers: cors, json: { stories: [
     { title: 'Packers-Bears Tackle to Be Reviewed <img src=x>', summary: 'S', url: 'https://bleacherreport.com/articles/2', at: Date.parse('2026-12-26T05:00:00Z'), leagues: ['nfl'] },
     { title: 'Bad link', summary: '', url: 'https://evil.example/', at: Date.parse('2026-12-26T05:30:00Z'), leagues: ['nfl'] }] } }));
+  // The live relay has a newer story than the saved copy.
+  await context.route('https://talos-news.*.workers.dev/**', (route) => route.fulfill({ headers: { ...cors, 'content-type': 'text/xml' }, body: '<item><title>Live from the relay</title><pubDate>Sat, 26 Dec 2026 05:30:00 +0000</pubDate><link>https://bleacherreport.com/articles/3</link><category>NFL</category></item>' }));
   await context.route('https://site.api.espn.com/**', (route) => (route.request().url().includes('/news') ? route.fulfill({ headers: cors, json: espnNews }) : scoreboardUp && route.request().url().includes('202612')
     ? route.fulfill({ headers: cors, json: nfl }) : route.fulfill({ status: scoreboardUp ? 200 : 503, headers: cors, json: { events: [] } })));
   await context.clock.install({ time: new Date('2026-12-26T06:00:00Z') });
@@ -334,7 +336,7 @@ function tone() {
     const asked = grok.length;
     await say('Any NFL news?');
     await lastIs('ESPN, 2 hours ago: Steelers rule out TE Pat Freiermuth');
-    assert.match(await last(), /Bleacher Report, 1 hour ago: Packers-Bears/);
+    assert.match(await last(), /Bleacher Report, \d+ minutes ago: Live from the relay/);
     assert.doesNotMatch(await last(), /Bad link/);
     await page.waitForFunction(() => document.querySelectorAll('.msg:last-child .chips a').length === 2);
     assert.equal(grok.length, asked);
