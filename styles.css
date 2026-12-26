@@ -111,6 +111,14 @@ dialog button.quiet { background: none; }
 dialog button.danger { color: var(--red); border-color: var(--red); }
 output { font-size: 14px; margin-left: .4rem; }
 output.ok { color: var(--green); } output.bad { color: var(--red); }
+#drawer { width: min(94vw, 900px); height: min(90dvh, 820px); }
+#drawer[open] { display: flex; flex-direction: column; }
+#drawer-body { flex: 1; min-height: 0; overflow-y: auto; }
+#drawer-body:has(textarea) { display: flex; flex-direction: column; }
+#drawer-body label:has(textarea) { flex: 1; display: flex; flex-direction: column; min-height: 9rem; }
+#drawer-body textarea { flex: 1; resize: none; line-height: 1.5; }
+#drawer-body .bar { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin-top: .4rem; }
+#drawer-body .bar .danger { margin-left: auto; }
 .tabs { display: flex; gap: .4rem; margin-bottom: 1rem; }
 .tabs #drawer-close { margin-left: auto; }
 .tabs [aria-selected=true] { background: #5a3208; border-color: var(--gold); }

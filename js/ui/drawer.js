@@ -1,6 +1,6 @@
 // Tasks, notes and memory, editable by hand.
 import { all, put, remove, wipe } from '../storage/db.js';
-import { aboutMe, setAboutMe } from '../storage/memory.js';
+import { aboutMe, setAboutMe, ABOUT_LIMIT } from '../storage/memory.js';
 import { clearSettings } from '../storage/settings.js';
 import { activeAlarms } from '../tools/alarms.js';
 import { countdown } from './panels.js';
@@ -50,8 +50,12 @@ const views = {
     return [adder('Add a note', (text) => put('notes', { text, created: Date.now() })), list];
   },
   async memory() {
-    const area = make('textarea', { rows: 7, value: await aboutMe(), maxLength: 4000, placeholder: 'I follow the Bengals. Keep explanations short.' });
+    const area = make('textarea', { value: await aboutMe(), maxLength: ABOUT_LIMIT, placeholder: 'I follow the Bengals. Keep explanations short.' });
     const saved = make('output');
+    const used = make('span');
+    const count = () => { used.textContent = `${area.value.length.toLocaleString('en-US')} of ${ABOUT_LIMIT.toLocaleString('en-US')} characters`; };
+    area.oninput = () => { count(); saved.textContent = ''; };
+    count();
     const forget = button('Forget everything', async () => {
       if (!confirm('Erase all conversation, notes, tasks, timers and memory on this device?')) return;
       const keys = confirm('Remove your saved API keys and settings too? Cancel keeps them.');
@@ -62,8 +66,7 @@ const views = {
     }, 'danger');
     return [
       make('label', {}, 'About me: Talos reads this before every reply', area),
-      button('Save', async () => { await setAboutMe(area.value.trim()); saved.textContent = 'Saved.'; }), saved,
-      make('div', { className: 'actions' }, forget),
+      make('div', { className: 'bar' }, button('Save', async () => { await setAboutMe(area.value.trim()); saved.textContent = 'Saved.'; }), used, saved, forget),
     ];
   },
 };
