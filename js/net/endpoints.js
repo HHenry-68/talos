@@ -1,12 +1,13 @@
-// Works out where to send Grok and Fish Audio requests, and with which credentials.
+// Works out where to send AI and Fish Audio requests, and with which credentials.
 import { settings } from '../storage/settings.js';
+import { provider } from '../ai/providers.js';
 
-const DIRECT = { grok: 'https://api.x.ai/v1', fish: 'https://api.fish.audio' };
+const base = (service) => (service === 'fish' ? 'https://api.fish.audio' : provider().base);
 
 export async function isReady(service) {
   return Boolean(settings()[`${service}Key`]);
 }
 
 export async function endpoint(service, path) {
-  return { url: DIRECT[service] + path, headers: { Authorization: `Bearer ${settings()[`${service}Key`]}` } };
+  return { url: base(service) + path, headers: { Authorization: `Bearer ${settings()[`${service}Key`]}` } };
 }

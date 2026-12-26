@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.fish.audio; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.groq.com https://api.fish.audio; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#050200">
 <meta name="description" content="Talos, a personal voice and text assistant.">
@@ -54,14 +54,14 @@
     <h2 id="settings-title">Settings</h2>
     <p class="hint" id="settings-intro">Keys stay in this browser on this device. They are sent only to the service each one belongs to.</p>
     <fieldset>
-      <legend>Brain: Grok (xAI)</legend>
-      <label>Grok API key<input name="grokKey" type="password" autocomplete="off" spellcheck="false" placeholder="xai-…"></label>
-      <p class="hint">Create one at console.x.ai under API Keys.</p>
+      <legend>Brain: Grok or Groq</legend>
+      <label>API key<input name="grokKey" type="password" autocomplete="off" spellcheck="false" placeholder="xai-… or gsk_…"></label>
+      <p class="hint" id="brain-hint"></p>
       <div class="row">
         <label>Model<input name="grokModel" type="text" spellcheck="false" autocomplete="off"></label>
         <label>Thinking effort<select name="effort"><option value="low">Low (fastest)</option><option value="medium">Medium</option><option value="high">High</option><option value="">Model default</option></select></label>
       </div>
-      <button type="button" id="test-grok">Test Grok</button> <output id="grok-result"></output>
+      <button type="button" id="test-grok">Test key</button> <output id="grok-result"></output>
     </fieldset>
     <fieldset>
       <legend>Voice: Fish Audio</legend>

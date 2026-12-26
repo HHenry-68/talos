@@ -1,7 +1,8 @@
 // Settings live in localStorage only. Never log these values or put them in a URL.
 const KEY = 'talos.settings';
 const DEFAULTS = {
-  grokKey: '', grokModel: 'grok-4.7', effort: 'low',
+  // grokKey holds the Grok or Groq key; ai/providers.js tells them apart.
+  grokKey: '', grokModel: '', effort: 'low',
   fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
   voiceOn: true, wakeOn: false, topics: 'NFL, top world news, technology',
 };
@@ -17,7 +18,6 @@ export const settings = () => current;
 
 export function saveSettings(patch) {
   current = { ...current, ...patch };
-  if (!current.grokModel) current.grokModel = DEFAULTS.grokModel;
   localStorage.setItem(KEY, JSON.stringify(current));
   dispatchEvent(new Event('talos:settings'));
 }

@@ -2,7 +2,8 @@
 import { streamResponse, ServiceError } from './grok.js';
 import { systemPrompt } from './prompt.js';
 import { toolSchemas, runTool } from '../tools/index.js';
-import { aboutMe, history, remember } from '../storage/memory.js';
+import { aboutMe, recentHistory, remember } from '../storage/memory.js';
+import { provider, activeModel } from './providers.js';
 import { isReady } from '../net/endpoints.js';
 
 const MAX_ROUNDS = 5;
@@ -10,13 +11,14 @@ const cacheKey = `talos-${crypto.randomUUID()}`;
 
 export async function ask(text, { signal, onText, onActivity } = {}) {
   if (!(await isReady('grok'))) throw new ServiceError('nokey');
-  const past = (await history()).map(({ role, content }) => ({ role, content }));
+  const search = provider().searchTools(activeModel());
+  const past = (await recentHistory()).map(({ role, content }) => ({ role, content }));
   const input = [
-    { role: 'system', content: systemPrompt({ about: await aboutMe() }) },
+    { role: 'system', content: systemPrompt({ about: await aboutMe(), search: search[0]?.type }) },
     ...past,
     { role: 'user', content: text },
   ];
-  const tools = [{ type: 'web_search' }, { type: 'x_search' }, ...toolSchemas];
+  const tools = [...search, ...toolSchemas];
   const started = performance.now();
   let latency = 0;
   let reply = '';
@@ -48,7 +50,7 @@ export async function ask(text, { signal, onText, onActivity } = {}) {
 
     const calls = output.filter((item) => item.type === 'function_call');
     if (!calls.length) break;
-    input.push(...output);
+    input.push(...provider().replay(output));
     for (const call of calls) {
       const result = await runTool(call.name, call.arguments);
       input.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) });

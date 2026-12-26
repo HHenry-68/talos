@@ -13,7 +13,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 ## Layout
 - `js/main.js`: wiring, app state (idle, listening, thinking, speaking), keyboard
 - `js/ui/`: `ui-map`, `stage` (places overlays), `animation` (canvas), `chat`, `panels`, `settings-panel`, `drawer`
-- `js/ai/`: `grok` (Responses API and SSE), `agent` (tool loop), `prompt`, `feeds` (headline panels), `errors`
+- `js/ai/`: `providers` (Grok or Groq), `grok` (Responses API client and SSE, used for both), `agent` (tool loop), `prompt`, `feeds` (headline panels), `errors`
 - `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
 - `js/storage/`: `settings` (localStorage), `db` (IndexedDB), `memory` (history, about me)
@@ -21,9 +21,11 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 
 ## APIs
 - xAI: `POST /v1/responses`, streamed, `store: false`. Search is `{type:'web_search'}` and `{type:'x_search'}`. Function calls go back with all output items plus `function_call_output`. Schema reference: npm `@grok/sdk` types.
+- **Two AI providers**, chosen by key prefix in `js/ai/providers.js` (`gsk_` is Groq, anything else xAI). Never send a key to the other company. The setting is still called `grokKey`.
+- Groq: same Responses API at `api.groq.com/openai/v1`, without `store`, `include`, `prompt_cache_key` or `max_turns`. Search is `{type:'browser_search'}`, gpt-oss models only, and can't be combined with structured output. Free tier: 8K tokens a minute, so keep prompts, tools and history small. Docs: console.groq.com/docs (append `.md`).
 - Fish Audio: `POST /v1/tts`, engine in the `model` header, voice in `reference_id`. Reference: github.com/fishaudio/docs. An unknown engine name is silently billed as `s3-pro`.
 
-- **CORS:** both APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these two hosts.
+- **CORS:** all three APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these three hosts.
 
 ## Run and test
 - `npm start`, then http://localhost:8000 (add `?debug` for a state switcher)

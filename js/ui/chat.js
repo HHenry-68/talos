@@ -2,7 +2,8 @@
 import { REGIONS } from './ui-map.js';
 import { place } from './stage.js';
 
-const CITE = /\s?\[\[(\d+)\]\]\((https?:\/\/[^)\s]+)\)/g;
+const LINKS = /\]\((https?:\/\/[^)\s]+)\)/g;
+const SOURCE_LINE = /\n\W*Sources?:[^\n]*\]\(http[^\n]*\s*$/i; // shown as chips instead
 const INLINE = /\[\[(\d+)\]\]\((https?:\/\/[^)\s]+)\)|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s][^*]*)\*|(https?:\/\/[^\s<>)]+)/g;
 
 const make = (tag, className, text) => {
@@ -37,7 +38,7 @@ function inline(parent, text) {
 
 export function renderMarkdown(parent, source) {
   // Hide a citation that is only half streamed, and any XML-style markers.
-  const text = source.replace(/<citation\b[^>]*>(<\/citation>)?/g, '').replace(/\s?\[\[\d*\]?\]?(\([^)\s]*)?$/, '');
+  const text = source.replace(/<citation\b[^>]*>(<\/citation>)?/g, '').replace(/\s?【[^】]*(】|$)/g, '').replace(/\s?\[\[\d*\]?\]?(\([^)\s]*)?$/, '');
   const root = document.createDocumentFragment();
   text.split(/```/).forEach((part, i) => {
     if (i % 2) {
@@ -124,8 +125,10 @@ export class Chat {
     const node = this.add('assistant');
     let text = '';
     let queued = false;
+    let done = false;
     const draw = () => {
       queued = false;
+      if (done) return; // a late frame must not wipe the source chips
       renderMarkdown(node, text);
       this.follow();
     };
@@ -134,15 +137,15 @@ export class Chat {
         text += delta;
         if (!queued) { queued = true; requestAnimationFrame(draw); }
       },
-      finish: (sources) => { queued = true; this.fill(node, text, sources); this.follow(); },
+      finish: (sources) => { done = true; this.fill(node, text, sources); this.follow(); },
       discard: () => { if (!text) node.remove(); else draw(); },
     };
   }
 
   fill(node, text, sources = new Map()) {
-    renderMarkdown(node, text);
+    renderMarkdown(node, text.replace(SOURCE_LINE, ''));
     // Prefer links the answer actually cites; otherwise fall back to the pages it searched.
-    const cited = [...new Set([...text.matchAll(CITE)].map((m) => m[2]))];
+    const cited = [...new Set([...text.matchAll(LINKS)].map((m) => m[1]))];
     const urls = (cited.length ? cited : [...sources.keys()]).filter((u) => /^https?:/.test(u)).slice(0, 8);
     if (!urls.length) return;
     const chips = node.appendChild(make('div', 'chips'));

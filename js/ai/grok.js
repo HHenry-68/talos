@@ -1,20 +1,31 @@
-// xAI Responses API client: POST /v1/responses, streamed as server-sent events.
+// Responses API client for Grok (xAI) and Groq: POST /responses, streamed as server-sent events.
 import { settings } from '../storage/settings.js';
+import { activeModel, provider } from './providers.js';
 import { endpoint } from '../net/endpoints.js';
 
 export class ServiceError extends Error {
-  constructor(kind, detail = '') {
+  constructor(kind, detail = '', retryIn = null) {
     super(detail || kind);
     this.kind = kind;
+    this.retryIn = retryIn; // seconds, when a rate limit says
   }
+}
+
+// Reads waits such as "try again in 1m7.5s" or "in 450ms".
+export function parseWait(text) {
+  const m = text.match(/try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i);
+  if (!m || !(m[1] || m[2] || m[3])) return null;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) / (m[4] === 'ms' ? 1000 : 1);
 }
 
 export async function errorFrom(response) {
   let detail = '';
+  let code = '';
   try {
     const text = await response.text();
     try {
       const body = JSON.parse(text);
+      code = body.error?.code ?? '';
       detail = body.error?.message ?? (typeof body.error === 'string' ? body.error : body.message) ?? text;
     } catch { detail = text; }
   } catch { /* the status is enough */ }
@@ -25,9 +36,12 @@ export async function errorFrom(response) {
   else if (status === 402 || /credit|balance|spending limit/i.test(detail)) kind = 'credit';
   else if (status === 403) kind = 'forbidden';
   else if (status === 429) kind = 'rate';
+  else if (status === 413) kind = 'large';
+  else if (code === 'tool_use_failed') kind = 'tool';
   else if (status === 404) kind = 'model';
   else if (status === 400) kind = 'request';
-  return new ServiceError(kind, detail);
+  const header = Number(response.headers.get('retry-after'));
+  return new ServiceError(kind, detail, kind === 'rate' ? parseWait(detail) ?? (header || null) : null);
 }
 
 export async function* parseSSE(body) {
@@ -61,13 +75,16 @@ export async function grokFetch(path, init = {}) {
   }
 }
 
+const pause = (seconds, signal) => new Promise((resolve, reject) => {
+  const timer = setTimeout(resolve, seconds * 1000);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+});
+const MAX_WAIT = 20;
+
 // Streams one response. Calls onText(delta) and onItem(item); resolves to the output items.
 export async function streamResponse(request, { signal, onText, onItem } = {}) {
-  const { grokModel, effort } = settings();
-  const body = {
-    model: grokModel, stream: true, store: false,
-    include: ['reasoning.encrypted_content'], ...request,
-  };
+  const { effort } = settings();
+  const body = provider().shape({ model: activeModel(), stream: true, ...request });
   if (effort) body.reasoning = { effort };
   const send = () => grokFetch('/responses', {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -80,6 +97,12 @@ export async function streamResponse(request, { signal, onText, onItem } = {}) {
     if (error.kind === 'request' && body.reasoning && /reason/i.test(error.message)) {
       delete body.reasoning;
       delete body.include;
+      response = await send();
+      error = response.ok ? null : await errorFrom(response);
+    }
+    // A short rate-limit wait, or a tool call the model garbled, is worth one quiet retry.
+    if (error?.kind === 'tool' || (error?.kind === 'rate' && error.retryIn !== null && error.retryIn <= MAX_WAIT)) {
+      await pause(error.retryIn ? error.retryIn + 0.5 : 0, signal);
       response = await send();
       error = response.ok ? null : await errorFrom(response);
     }

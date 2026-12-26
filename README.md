@@ -1,6 +1,6 @@
 # Talos
 
-A voice-and-text assistant that runs in Chrome on a Chromebook. Grok (xAI) does the thinking and searching, Fish Audio does the voice, and your own artwork is the interface. There is nothing to build.
+A voice-and-text assistant that runs in Chrome on a Chromebook. Grok (xAI) or Groq does the thinking and searching, Fish Audio does the voice, and your own artwork is the interface. There is nothing to build.
 
 > **Never commit API keys.** Enter them only in the app's Settings panel. `.env*` is git-ignored.
 
@@ -37,13 +37,13 @@ Settings opens by itself the first time. Later, use the gear at the top right or
 
 | Field | Where to get it |
 | --- | --- |
-| Grok API key | console.x.ai > API Keys. The account needs credit. |
-| Model | Leave as `grok-4.7` unless xAI recommends a newer one. |
+| API key | A **Groq** key (`gsk_…`, from console.groq.com/keys) or a **Grok** key (`xai-…`, from console.x.ai, needs credit). Talos tells them apart. |
+| Model | Leave blank for the default: `openai/gpt-oss-120b` on Groq, `grok-4.7` on Grok. |
 | Fish API key | fish.audio/app/api-keys |
 | Voice model ID | Open a voice on fish.audio and paste the page link; Talos extracts the ID. |
 | Speech engine | S3 Pro free tier costs nothing within fair use. The paid version starts speaking sooner. |
 
-Press **Test Grok** and **Test voice**, then **Save**.
+Press **Test key** and **Test voice**, then **Save**.
 
 Keys are stored unencrypted in this browser's `localStorage`, so use Talos on your own ChromeOS account and set a spending limit with each provider.
 
@@ -57,7 +57,7 @@ Keys are stored unencrypted in this browser's `localStorage`, so use Talos on yo
 | Microphone button, top right | Turn "Hey Talos" on or off |
 | Speaker button | Mute or unmute spoken replies |
 | Tap Active Processes, Memory Summary or the Memory icon | Edit tasks, notes and memory |
-| Tap a news, insight or prediction panel | Fetch fresh headlines (one paid Grok search) |
+| Tap a news, insight or prediction panel | Fetch fresh headlines (one search on your AI key) |
 
 Things to try:
 
@@ -72,6 +72,8 @@ Things to try:
 
 - **Timers and reminders only sound while Talos is open.** Missed ones appear when you reopen it.
 - **Speech recognition is Chrome's.** It sends microphone audio to Google. "Hey Talos" mode keeps the mic open while Talos is on screen.
+- **Groq's free plan is small:** as of December 2026, 10 requests a minute, 100 a day, and 8,000 tokens a minute for the default model. Web searches use a lot of that. Talos waits out short limits and tells you about long ones. Upgrading at console.groq.com raises them.
+- **Groq has no X (Twitter) search**, and its source links are written by the model, so check any that matter.
 - **Costs:** Grok bills for tokens and for each search. "Low" thinking effort is the cheapest and quickest.
 - The Performance panel shows real figures a web page can read: frame rate, battery, app memory and network. The small charts are part of the artwork and carry no data.
 
@@ -81,7 +83,8 @@ Every overlay position is in `js/ui/ui-map.js`, in percentages of the photo. Ope
 
 ## Troubleshooting
 
-- **"I could not reach Grok"** while online: a school or work network, or an extension, is probably blocking `api.x.ai`. The same goes for Fish Audio and `api.fish.audio`.
+- **"I could not reach Groq"** (or Grok) while online: a school or work network, or an extension, is probably blocking `api.groq.com` or `api.x.ai`. The same goes for Fish Audio and `api.fish.audio`.
+- **Still seeing an old version after an update:** reload twice. The first reload downloads it, the second shows it.
 - **No voice, only Chrome's:** open Settings and press **Test voice**; it says what Fish Audio objected to.
 - **Mic blocked:** click the icon left of the address bar and allow the microphone.
 - No proxy or server is needed. Both services accept requests straight from the browser.

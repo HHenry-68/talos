@@ -1,12 +1,12 @@
 // Offline app shell. Serves the saved copy at once and refreshes it in the background.
 // Requests to other origins are never touched or stored.
-const CACHE = 'talos-v1';
+const CACHE = 'talos-v2';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'assets/interface.webp',
   'assets/fonts/roboto-condensed-latin-400-normal.woff2', 'assets/fonts/roboto-condensed-latin-600-normal.woff2',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
   ...['main', 'net/endpoints', 'ui/ui-map', 'ui/stage', 'ui/animation', 'ui/chat', 'ui/panels', 'ui/settings-panel', 'ui/drawer',
-    'ai/grok', 'ai/agent', 'ai/prompt', 'ai/errors', 'ai/feeds', 'voice/audio', 'voice/tts', 'voice/mic', 'voice/speech-text',
+    'ai/grok', 'ai/providers', 'ai/agent', 'ai/prompt', 'ai/errors', 'ai/feeds', 'voice/audio', 'voice/tts', 'voice/mic', 'voice/speech-text',
     'tools/index', 'tools/alarms', 'storage/db', 'storage/memory', 'storage/settings'].map((name) => `js/${name}.js`),
 ];
 

@@ -99,7 +99,7 @@ async function send(text) {
       },
       onActivity(type) {
         if (turn !== mine || stage.dataset.state !== 'thinking') return;
-        setState('thinking', null, /search|custom_tool/.test(type) ? 'SEARCHING' : LABELS.thinking);
+        setState('thinking', null, /search|browser|custom_tool/.test(type) ? 'SEARCHING' : LABELS.thinking);
       },
     });
     view.finish(sources);

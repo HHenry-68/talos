@@ -69,6 +69,16 @@ function tone() {
     if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: next.error } });
     route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
   });
+  const groq = [];
+  await context.route('https://api.groq.com/**', (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith('/models')) return route.fulfill({ headers: cors, json: { data: [{ id: 'openai/gpt-oss-120b' }] } });
+    groq.push({ url: request.url(), headers: request.headers(), body: request.postDataJSON() });
+    const next = script.shift();
+    if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: { message: next.error } } });
+    route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
+  });
   await context.route('https://api.fish.audio/**', (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -92,7 +102,7 @@ function tone() {
     await page.fill('[name=fishKey]', 'test-fish');
     await page.fill('[name=fishVoice]', 'https://fish.audio/m/933563129e564b19a115bedd57b7406a/');
     await page.click('#test-grok');
-    await page.waitForFunction(() => document.getElementById('grok-result').textContent === 'Connected.');
+    await page.waitForFunction(() => document.getElementById('grok-result').textContent === 'Connected to Grok.');
     await page.screenshot({ path: path.join(shots, 'settings.png') });
     await page.click('#settings button.primary');
     await page.waitForFunction(() => document.querySelector('[data-region=online]').textContent === 'ONLINE');
@@ -192,6 +202,48 @@ function tone() {
       await page.waitForFunction((w) => [...document.querySelectorAll('.msg.error')].at(-1)?.textContent.includes(w), want);
     }
     await state('idle');
+  }, 'chat');
+
+  await step('a gsk_ key switches everything to Groq', async () => {
+    const before = grok.length;
+    await page.evaluate(() => document.getElementById('settings-btn').click());
+    await page.fill('[name=grokModel]', 'grok-4.7');
+    await page.fill('[name=grokKey]', 'gsk_test');
+    assert.match(await page.textContent('#brain-hint'), /This is a Groq key/);
+    assert.equal(await page.inputValue('[name=grokModel]'), '');
+    await page.click('#test-grok');
+    await page.waitForFunction(() => document.getElementById('grok-result').textContent === 'Connected to Groq.');
+    await page.click('#settings button.primary');
+
+    script = [
+      { status: 429, error: 'Rate limit reached for model. Please try again in 450ms. Need more tokens? Upgrade today.' },
+      call('add_task', { title: 'Call Sam' }),
+      answer('Done, and the Ravens won 24\u201117.\u30102\u2020L6-L10\u3011\n\nSources: [ESPN](https://www.espn.com/a), [NFL](https://www.nfl.com/b)'),
+    ];
+    fish.length = 0;
+    await say('Add a task to call Sam, and who won?');
+    await page.waitForFunction(() => document.querySelectorAll('.msg:last-child .chips a').length === 2);
+    const text = await page.textContent('.msg:last-child');
+    assert.doesNotMatch(text, /\u3010|Sources/);
+    await state('idle');
+    assert.equal(fish.map((f) => f.body.text).join(' '), 'Done, and the Ravens won 24-17.');
+    const { url, headers, body } = groq[0];
+    assert.equal(url, 'https://api.groq.com/openai/v1/responses');
+    assert.equal(headers.authorization, 'Bearer gsk_test');
+    assert.equal(body.model, 'openai/gpt-oss-120b');
+    assert.deepEqual(body.tools[0], { type: 'browser_search' });
+    for (const field of ['store', 'include', 'prompt_cache_key', 'max_turns']) assert.ok(!(field in body), field);
+    assert.equal(groq[2].body.input.at(-1).type, 'function_call_output');
+
+    script = [answer('Here you go:\n```json\n' + JSON.stringify({ world: ['X', 'Y', 'Z'], sports: [], insight: 'I', prediction: { label: 'L', percent: 61 } }) + '\n```')];
+    await page.click('[data-hotspot=predictionPanel]');
+    await page.waitForFunction(() => document.querySelector('[data-region=predictionValue]').textContent === '61%');
+    assert.ok(!('text' in groq.at(-1).body));
+
+    script = [{ status: 429, error: 'Rate limit reached. Please try again in 7m12s.' }];
+    await say('Again');
+    await page.waitForFunction(() => document.querySelector('.msg.error:last-child')?.textContent.includes('about 8 minutes'));
+    assert.equal(grok.length, before, 'nothing goes to xAI');
   }, 'chat');
 
   await step('model output cannot inject HTML or script links', async () => {

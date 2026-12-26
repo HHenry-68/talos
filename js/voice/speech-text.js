@@ -1,12 +1,15 @@
 // Turns streamed markdown into sentences worth saying out loud.
 export function stripCitations(text) {
   return text
+    .replace(/\s?【[^】]*】/g, '')
     .replace(/\s?\[\[\d+\]\]\([^)\s]*\)/g, '')
     .replace(/<citation\b[^>]*\/?>(?:<\/citation>)?/g, '');
 }
 
 export function toSpeech(markdown) {
   return stripCitations(markdown)
+    .replace(/^\W*Sources?:.*$/gim, '')
+    .replace(/[\u2010\u2011]/g, '-')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')

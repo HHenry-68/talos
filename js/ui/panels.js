@@ -2,7 +2,7 @@
 import { el } from './stage.js';
 import { all, get } from '../storage/db.js';
 import { aboutMe, history } from '../storage/memory.js';
-import { settings } from '../storage/settings.js';
+import { activeModel } from '../ai/providers.js';
 import { activeAlarms } from '../tools/alarms.js';
 import { isReady } from '../net/endpoints.js';
 
@@ -68,7 +68,7 @@ export class Panels {
     el.statusLines.replaceChildren(
       pair('Uptime:', `${Math.floor(up / 60)}h ${up % 60}m`),
       pair('Latency:', this.latency ? `${(this.latency / 1000).toFixed(1)}s` : 'no calls yet'),
-      pair('Model:', settings().grokModel),
+      pair('Model:', activeModel().split('/').at(-1)),
     );
 
     el.perfScore.replaceChildren(String(Math.min(60, Math.round(this.animation.fps))), Object.assign(document.createElement('small'), { textContent: 'FPS' }));
@@ -123,7 +123,7 @@ export class Panels {
     for (let i = 0; i < 3; i++) {
       el[`world${i}`].replaceChildren(span(feeds?.world[i] ?? (i ? '' : wait)));
       const story = feeds?.sports[i];
-      el[`sports${i}`].replaceChildren(span(story?.title ?? (i ? '' : wait)), span(story?.detail ?? (i || busy ? '' : 'Pulls live headlines with Grok'), 'line dim'));
+      el[`sports${i}`].replaceChildren(span(story?.title ?? (i ? '' : wait)), span(story?.detail ?? (i || busy ? '' : 'Pulls live headlines'), 'line dim'));
     }
     el.insight.textContent = feeds?.insight || wait;
     el.insight.title = feeds?.insight ?? '';

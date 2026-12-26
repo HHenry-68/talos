@@ -1,3 +1,4 @@
+import { PROVIDERS, providerFor, provider, activeModel } from '../ai/providers.js';
 import { settings, saveSettings, parseVoiceId } from '../storage/settings.js';
 import { grokFetch, errorFrom } from '../ai/grok.js';
 import { explain } from '../ai/errors.js';
@@ -16,8 +17,21 @@ export function openSettings() {
     if (input.type === 'checkbox') input.checked = current[name];
     else input.value = current[name];
   }
+  showProvider();
   for (const output of form.querySelectorAll('output')) output.textContent = '';
   if (!dialog.open) dialog.showModal();
+}
+
+// Names the service the typed key belongs to, and suggests its model.
+function showProvider() {
+  const key = field('grokKey').value.trim();
+  const { name, model, owns } = PROVIDERS[providerFor(key)];
+  document.getElementById('brain-hint').textContent = key
+    ? `This is a ${name} key. It is only sent to ${name}.`
+    : 'Use a Grok key (console.x.ai, starts with xai-) or a Groq key (console.groq.com, starts with gsk_).';
+  const input = field('grokModel');
+  input.placeholder = model;
+  if (input.value && !owns(input.value)) input.value = '';
 }
 
 function values() {
@@ -46,6 +60,7 @@ async function test(output, action) {
 const fail = (text) => Object.assign(new Error(text), { text });
 
 export function initSettings() {
+  field('grokKey').addEventListener('input', showProvider);
   form.addEventListener('submit', () => saveSettings(values()));
   document.getElementById('settings-cancel').onclick = () => dialog.close();
 
@@ -56,10 +71,10 @@ export function initSettings() {
       if (!response.ok) throw await errorFrom(response);
     } catch (error) { throw fail(explain(error)); }
     const { data = [] } = await response.json();
-    const wanted = settings().grokModel;
+    const wanted = activeModel();
     const known = data.some((m) => m.id === wanted || m.aliases?.includes(wanted));
-    if (!known && data.length) throw fail(`Key works, but "${wanted}" isn't listed. Try ${data.filter((m) => /^grok-\d/.test(m.id)).map((m) => m.id).slice(-3).join(', ')}.`);
-    return 'Connected.';
+    if (!known && data.length) throw fail(`Key works, but "${wanted}" isn't listed. Try ${data.filter((m) => (provider() === PROVIDERS.xai ? /^grok-\d/ : /gpt-oss/).test(m.id)).map((m) => m.id).slice(-3).join(', ')}.`);
+    return `Connected to ${provider().name}.`;
   });
 
   document.getElementById('test-fish').onclick = () => test(document.getElementById('fish-result'), async () => {
