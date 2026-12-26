@@ -1,0 +1,280 @@
+// Drives the real app in Chromium against stand-ins for the xAI and Fish Audio APIs.
+// Needs Playwright. `npm run test:e2e` runs both halves at once; `node tests/e2e.cjs chat` runs one.
+const { chromium } = require('playwright');
+const { createServer } = require('node:http');
+const { readFile, mkdir } = require('node:fs/promises');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+const root = path.join(__dirname, '..');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+
+const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n';
+const answer = (text, annotations = []) => {
+  const item = { type: 'message', role: 'assistant', id: 'm1', status: 'completed', content: [{ type: 'output_text', text, annotations }] };
+  return sse([
+    { type: 'response.created', response: {} },
+    ...text.match(/[\s\S]{1,9}/g).map((delta) => ({ type: 'response.output_text.delta', delta })),
+    { type: 'response.output_item.done', item },
+    { type: 'response.completed', response: { status: 'completed', output: [item] } },
+  ]);
+};
+const call = (name, args) => {
+  const items = [{ type: 'reasoning', id: 'r1', summary: [], encrypted_content: 'opaque' }, { type: 'function_call', id: 'f1', call_id: 'c1', name, arguments: JSON.stringify(args) }];
+  return sse([...items.map((item) => ({ type: 'response.output_item.done', item })), { type: 'response.completed', response: { status: 'completed', output: items } }]);
+};
+// One second of quiet 440 Hz, as WAV (the browser decodes by content, not name).
+function tone() {
+  const rate = 8000, n = rate, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(6000 * Math.sin((i / rate) * 440 * Math.PI * 2), 44 + i * 2);
+  return b;
+}
+
+(async () => {
+  const server = createServer(async (req, res) => {
+    const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
+    try { const body = await readFile(file); res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'text/plain' }).end(body); }
+    catch { res.writeHead(404).end(); }
+  }).listen(0);
+  const base = `http://localhost:${server.address().port}/`;
+  const shots = path.join(root, 'test-output');
+  await mkdir(shots, { recursive: true });
+
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  // Headless Chromium has no speech service, so a scripted recognizer stands in for it.
+  await context.addInitScript(() => {
+    window.recognizers = [];
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      start() { this.live = true; window.recognizers.push(this); }
+      hear(transcript, isFinal) { this.onresult?.({ results: [Object.assign([{ transcript }], { isFinal })] }); }
+      stop() { if (this.live) { this.live = false; setTimeout(() => this.onend?.(), 10); } }
+      abort() { this.stop(); }
+    };
+  });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  const grok = [], fish = [];
+  let script = [], fishStatus = 200;
+  await context.route('https://api.x.ai/**', (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith('/models')) return route.fulfill({ headers: cors, json: { data: [{ id: 'grok-4.7' }] } });
+    grok.push({ headers: request.headers(), body: request.postDataJSON() });
+    const next = script.shift();
+    if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: next.error } });
+    route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
+  });
+  await context.route('https://api.fish.audio/**', (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    fish.push({ headers: request.headers(), body: request.postDataJSON() });
+    if (fishStatus !== 200) return route.fulfill({ status: fishStatus, headers: cors, json: { status: fishStatus, message: 'Invalid Token' } });
+    route.fulfill({ headers: { ...cors, 'content-type': 'audio/mpeg' }, body: tone() });
+  });
+  const state = (want) => page.waitForFunction((s) => document.getElementById('stage').dataset.state === s, want, { timeout: 12000 });
+  const say = async (text) => { await page.fill('#prompt', text); await page.press('#prompt', 'Enter'); };
+  const only = process.argv[2];
+  const step = async (name, run, half) => {
+    if (half && only && half !== only) return;
+    await run();
+    console.log('ok -', name);
+  };
+
+  await step('first launch opens Settings, saves keys, extracts a voice ID from a link', async () => {
+    await page.goto(base);
+    await page.waitForSelector('#settings[open]');
+    await page.fill('[name=grokKey]', 'test-grok');
+    await page.fill('[name=fishKey]', 'test-fish');
+    await page.fill('[name=fishVoice]', 'https://fish.audio/m/933563129e564b19a115bedd57b7406a/');
+    await page.click('#test-grok');
+    await page.waitForFunction(() => document.getElementById('grok-result').textContent === 'Connected.');
+    await page.screenshot({ path: path.join(shots, 'settings.png') });
+    await page.click('#settings button.primary');
+    await page.waitForFunction(() => document.querySelector('[data-region=online]').textContent === 'ONLINE');
+  });
+
+  await step('streams a reply, shows source chips, and speaks it in order', async () => {
+    script = [answer('The Bengals won 27-20 on Sunday. [[1]](https://www.espn.com/nfl/recap) That moves them to **9-6**, and the defence did most of the work.\n\n- Next: Ravens\n- Kickoff: 8:20 PM', [{ type: 'url_citation', url: 'https://www.espn.com/nfl/recap', title: '1' }])];
+    await say('How did the Bengals do?');
+    await state('speaking');
+    await page.waitForSelector('.chips a');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(shots, 'chat.png') });
+    assert.equal(await page.textContent('.chips a'), 'espn.com');
+    await state('idle');
+    const { body, headers } = grok[0];
+    assert.equal(headers.authorization, 'Bearer test-grok');
+    assert.equal(body.model, 'grok-4.7');
+    assert.equal(body.store, false);
+    assert.match(body.input[0].content, /^You are Talos/);
+    assert.deepEqual(body.tools.slice(0, 2), [{ type: 'web_search' }, { type: 'x_search' }]);
+    assert.equal(fish[0].body.text, 'The Bengals won 27-20 on Sunday.');
+    assert.equal(fish[0].body.reference_id, '933563129e564b19a115bedd57b7406a');
+    assert.equal(fish[0].headers.model, 's3-pro-free');
+    assert.ok(fish.every((f) => !/http|\*/.test(f.body.text)));
+  }, 'chat');
+
+  await step('runs local tools and returns their results to Grok', async () => {
+    grok.length = 0;
+    script = [call('set_timer', { minutes: 25, label: 'Focus' }), answer('Timer set.')];
+    await say('Set a 25 minute focus timer');
+    await page.waitForFunction(() => document.querySelector('[data-region=process0]').textContent.includes('Focus'));
+    await state('idle');
+    const sent = grok[1].body.input;
+    assert.equal(sent.at(-1).type, 'function_call_output');
+    assert.equal(sent.at(-1).call_id, 'c1');
+    assert.equal(JSON.parse(sent.at(-1).output).started, 'Focus');
+    assert.ok(sent.some((i) => i.type === 'reasoning'));
+    assert.ok(grok[0].body.input.some((i) => i.content === 'How did the Bengals do?'), 'history is sent');
+  }, 'chat');
+
+  await step('tasks, notes and memory tools', async () => {
+    const results = await page.evaluate(async () => {
+      const { runTool } = await import('./js/tools/index.js');
+      const r = (n, a) => runTool(n, JSON.stringify(a));
+      return {
+        add: await r('add_task', { title: 'Buy milk', due: '2030-01-02' }), list: await r('list_tasks', {}),
+        done: await r('complete_task', { title: 'milk' }), after: await r('list_tasks', {}),
+        note: await r('add_note', { text: 'Garage code is on the fridge' }), found: await r('search_notes', { query: 'garage' }),
+        past: await r('set_reminder', { text: 'x', at: '2001-01-01T10:00' }), bad: await r('constructor', {}), junk: await runTool('add_task', '{'),
+        brief: await r('daily_briefing', {}), about: await r('update_about_me', { fact: 'Follows the Bengals.' }),
+      };
+    });
+    assert.equal(results.list.tasks[0].title, 'Buy milk');
+    assert.equal(results.done.completed, 'Buy milk');
+    assert.equal(results.after.tasks.length, 0);
+    assert.equal(results.found.notes.length, 1);
+    assert.match(results.past.error, /has passed/);
+    assert.match(results.bad.error, /Unknown tool/);
+    assert.ok(results.junk.error);
+    assert.equal(results.brief.topics.length, 3);
+    assert.ok(results.about.remembered);
+  }, 'interface');
+
+  await step('timers fire with an alert', async () => {
+    await page.evaluate(async () => { const { addAlarm } = await import('./js/tools/alarms.js'); await addAlarm('timer', 'Tea', Date.now() + 1200); });
+    await page.waitForFunction(() => document.querySelector('.toast.alarm')?.textContent.includes("Time's up: Tea"));
+    await page.click('.toast.alarm button');
+    await page.waitForTimeout(3500);
+    await state('idle');
+  }, 'chat');
+
+  await step('Escape silences speech at once', async () => {
+    script = [answer('One long sentence to begin with here. '.repeat(12))];
+    await say('Talk for a while');
+    await state('speaking');
+    await page.keyboard.press('Escape');
+    await state('idle');
+    const count = fish.length;
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getAttribute('#stage', 'data-state'), 'idle');
+    assert.ok(fish.length <= count + 1);
+  }, 'chat');
+
+  await step('falls back with a notice when Fish Audio fails', async () => {
+    fishStatus = 401;
+    script = [answer('Still here.')];
+    await say('Hello');
+    await page.waitForFunction(() => document.getElementById('toasts').textContent.includes('rejected the API key'));
+    await state('idle');
+    fishStatus = 200;
+  }, 'chat');
+
+  await step('explains API errors in character', async () => {
+    for (const [status, error, want] of [[401, 'Unauthorized', 'turned down that API key'], [429, 'Too many requests', 'rate limited'], [400, 'Incorrect API key provided', 'turned down that API key']]) {
+      script = [{ status, error }];
+      await say('Hello');
+      await page.waitForFunction((w) => [...document.querySelectorAll('.msg.error')].at(-1)?.textContent.includes(w), want);
+    }
+    await state('idle');
+  }, 'chat');
+
+  await step('model output cannot inject HTML or script links', async () => {
+    script = [answer('<img src=x onerror=alert(1)> [click](javascript:alert(1)) done.')];
+    await say('Try it');
+    await page.waitForFunction(() => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent.includes('done.'));
+    assert.equal(await page.locator('#log img').count(), 0);
+    assert.equal(await page.locator('#log a[href^=javascript]').count(), 0);
+    await state('idle');
+  }, 'interface');
+
+  await step('headline panels fill on tap', async () => {
+    script = [answer(JSON.stringify({ world: ['One', 'Two', 'Three'], sports: [{ title: 'A', detail: '1-0' }, { title: 'B', detail: '2-0' }, { title: 'C', detail: '3-0' }], insight: 'An insight.', prediction: { label: 'None', percent: -1 } }))];
+    await page.click('[data-hotspot=sportsPanel]');
+    await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Three');
+    assert.equal(await page.textContent('[data-region=predictionValue]'), '--');
+    await page.screenshot({ path: path.join(shots, 'panels.png') });
+  }, 'interface');
+
+  await step('keyboard: / focuses the input; drawer opens', async () => {
+    await page.click('#photo', { position: { x: 683, y: 160 }, force: true });
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('/');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'prompt');
+    await page.click('[data-hotspot=memoryIcon]');
+    await page.waitForSelector('#drawer[open] .items li');
+    await page.click('#drawer-close');
+  }, 'interface');
+
+  const hear = (text, final) => page.evaluate(([t, f]) => window.recognizers.filter((r) => r.live).at(-1).hear(t, f), [text, final]);
+  await step('hold Space to talk, release to send', async () => {
+    script = [answer('Heard you.')];
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.down('Space');
+    await state('listening');
+    await hear('what time', false);
+    assert.equal(await page.inputValue('#prompt'), 'what time');
+    await page.waitForTimeout(400);
+    await hear('what time is it', true);
+    await page.keyboard.up('Space');
+    await page.waitForFunction(() => [...document.querySelectorAll('.msg.user')].at(-1).textContent === 'what time is it');
+    await state('speaking');
+    await state('idle');
+  }, 'interface');
+
+  await step('Hey Talos wakes, barges in on speech, and ignores other talk', async () => {
+    await page.click('#wake-btn');
+    script = [answer('A long reply that goes on. '.repeat(10)), answer('Second answer.')];
+    await hear('hey Talos tell me a story', true);
+    await state('speaking');
+    await hear('a long reply that goes on', true);
+    assert.equal(await page.getAttribute('#stage', 'data-state'), 'speaking');
+    await hear('hey Talos', false);
+    await state('listening');
+    await hear('hey Talos what is new', true);
+    await page.waitForFunction(() => [...document.querySelectorAll('.msg.assistant')].at(-1).textContent === 'Second answer.');
+    await state('idle');
+    await page.click('#wake-btn');
+  }, 'interface');
+
+  await step('reloads offline from the service worker, history intact', async () => {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForTimeout(500);
+    server.close(); server.closeAllConnections();
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('[data-region=online]')?.textContent === 'OFFLINE');
+    assert.ok(await page.locator('.msg.user').count() >= 2);
+    await context.setOffline(false);
+  }, 'interface');
+
+  await step('portrait layout keeps the core and input on screen', async () => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.waitForTimeout(400);
+    for (const id of ['#composer', '#toolbar', '[data-hotspot=core]', '[data-hotspot=send]', '[data-hotspot=mic]']) {
+      const box = await page.locator(id).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 768, `${id} ${JSON.stringify(box)}`);
+    }
+    await page.screenshot({ path: path.join(shots, 'portrait.png') });
+  }, 'interface');
+
+  assert.deepEqual(problems, []);
+  await browser.close();
+  console.log('all passed');
+  process.exit(0);
+})().catch((error) => { console.error(error); process.exit(1); });
