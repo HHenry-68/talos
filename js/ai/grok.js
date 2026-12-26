@@ -81,33 +81,39 @@ const pause = (seconds, signal) => new Promise((resolve, reject) => {
 });
 const MAX_WAIT = 20;
 
+// POSTs a request, retrying once where that is likely to help. Resolves to an OK response.
+export async function postAI(path, body, signal) {
+  const send = () => grokFetch(path, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  let response = await send();
+  if (response.ok) return response;
+  let error = await errorFrom(response);
+  // Some models don't accept a reasoning setting; drop it and try once more.
+  if (error.kind === 'request' && (body.reasoning || body.reasoning_effort) && /reason/i.test(error.message)) {
+    delete body.reasoning;
+    delete body.reasoning_effort;
+    delete body.include;
+    response = await send();
+    if (response.ok) return response;
+    error = await errorFrom(response);
+  }
+  // A short rate-limit wait, or a tool call the model garbled, is worth one quiet retry.
+  if (error.kind === 'tool' || (error.kind === 'rate' && error.retryIn !== null && error.retryIn <= MAX_WAIT)) {
+    await pause(error.retryIn ? error.retryIn + 0.5 : 0, signal);
+    response = await send();
+    if (response.ok) return response;
+    error = await errorFrom(response);
+  }
+  throw error;
+}
+
 // Streams one response. Calls onText(delta) and onItem(item); resolves to the output items.
 export async function streamResponse(request, { signal, onText, onItem } = {}) {
   const { effort } = settings();
   const body = provider().shape({ model: activeModel(), stream: true, ...request });
   if (effort) body.reasoning = { effort };
-  const send = () => grokFetch('/responses', {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-
-  let response = await send();
-  if (!response.ok) {
-    let error = await errorFrom(response);
-    // Some models don't accept a reasoning setting; drop it and try once more.
-    if (error.kind === 'request' && body.reasoning && /reason/i.test(error.message)) {
-      delete body.reasoning;
-      delete body.include;
-      response = await send();
-      error = response.ok ? null : await errorFrom(response);
-    }
-    // A short rate-limit wait, or a tool call the model garbled, is worth one quiet retry.
-    if (error?.kind === 'tool' || (error?.kind === 'rate' && error.retryIn !== null && error.retryIn <= MAX_WAIT)) {
-      await pause(error.retryIn ? error.retryIn + 0.5 : 0, signal);
-      response = await send();
-      error = response.ok ? null : await errorFrom(response);
-    }
-    if (error) throw error;
-  }
+  const response = await postAI('/responses', body, signal);
 
   const items = [];
   let finished = false;

@@ -8,7 +8,7 @@ import { settings, saveSettings } from './storage/settings.js';
 import { history } from './storage/memory.js';
 import { get } from './storage/db.js';
 import { ask } from './ai/agent.js';
-import { refreshFeeds } from './ai/feeds.js';
+import { refreshFeeds, refreshSports } from './ai/feeds.js';
 import { explain } from './ai/errors.js';
 import { isReady } from './net/endpoints.js';
 import { Speaker } from './voice/tts.js';
@@ -88,7 +88,7 @@ async function send(text) {
   setState('thinking');
   const aloud = settings().voiceOn;
   if (aloud) speaker.begin();
-  const splitter = new SentenceSplitter((sentence) => speaker.say(sentence));
+  let splitter = new SentenceSplitter((sentence) => speaker.say(sentence));
   try {
     const { sources, latency } = await ask(text, {
       signal: mine.signal,
@@ -96,6 +96,12 @@ async function send(text) {
         if (turn !== mine) return;
         view.push(delta);
         if (aloud) splitter.push(delta);
+      },
+      onRestart() {
+        if (turn !== mine) return;
+        view.reset();
+        if (aloud) { speaker.begin(); splitter = new SentenceSplitter((sentence) => speaker.say(sentence)); }
+        setState('thinking');
       },
       onActivity(type) {
         if (turn !== mine || stage.dataset.state !== 'thinking') return;
@@ -129,6 +135,8 @@ async function updateFeeds() {
   finally { refreshing = false; panels.feeds(await get('feeds')); }
 }
 
+const updateSports = () => refreshSports().catch(() => toast('The scoreboard is not answering. Try again shortly.'));
+
 function fill(text) {
   prompt.value = text;
   prompt.focus();
@@ -145,7 +153,7 @@ const actions = {
   memoryIcon: () => openDrawer('notes'),
   memoryPanel: () => openDrawer('memory'),
   tasksPanel: () => openDrawer('tasks'),
-  worldPanel: updateFeeds, sportsPanel: updateFeeds, insightPanel: updateFeeds, predictionPanel: updateFeeds,
+  worldPanel: updateFeeds, sportsPanel: updateSports, insightPanel: updateSports, predictionPanel: updateSports,
 };
 $('hotspots').addEventListener('click', (event) => actions[event.target.dataset.hotspot]?.());
 
@@ -217,6 +225,8 @@ startAlarms((alarm, late) => {
   }
 });
 
+refreshSports().catch(() => {}); // free, and keeps old scores from lingering
+setInterval(() => { if (!document.hidden && navigator.onLine) refreshSports().catch(() => {}); }, 5 * 60_000);
 history().then((messages) => chat.load(messages));
 isReady('grok').then((ready) => { if (!ready && !new URLSearchParams(location.search).has('debug')) openSettings(); });
 

@@ -71,6 +71,6 @@ export const HOTSPOTS = {
   memoryPanel: { ...at(1202, 482, 444, 122), label: 'Open memory' },
   worldPanel: { ...at(34, 764, 398, 136), label: 'Refresh headlines' },
   sportsPanel: { ...at(1198, 222, 448, 226), label: 'Refresh sports headlines' },
-  insightPanel: { ...at(1218, 628, 428, 116), label: 'Refresh insight' },
-  predictionPanel: { ...at(1262, 776, 384, 124), label: 'Refresh prediction' },
+  insightPanel: { ...at(1218, 628, 428, 116), label: 'Refresh sports headline' },
+  predictionPanel: { ...at(1262, 776, 384, 124), label: 'Refresh win chance' },
 };

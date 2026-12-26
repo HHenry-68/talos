@@ -137,6 +137,7 @@ export class Chat {
         text += delta;
         if (!queued) { queued = true; requestAnimationFrame(draw); }
       },
+      reset: () => { text = ''; draw(); },
       finish: (sources) => { done = true; this.fill(node, text, sources); this.follow(); },
       discard: () => { if (!text) node.remove(); else draw(); },
     };

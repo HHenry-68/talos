@@ -14,6 +14,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `js/main.js`: wiring, app state (idle, listening, thinking, speaking), keyboard
 - `js/ui/`: `ui-map`, `stage` (places overlays), `animation` (canvas), `chat`, `panels`, `settings-panel`, `drawer`
 - `js/ai/`: `providers` (Grok or Groq), `grok` (Responses API client and SSE, used for both), `agent` (tool loop), `prompt`, `feeds` (headline panels), `errors`
+- `js/ai/verify.js` decides which questions need a lookup; `js/ai/search.js` runs searches and checks the provider's record that one happened; `js/tools/scores.js` reads ESPN and words the result
 - `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
 - `js/storage/`: `settings` (localStorage), `db` (IndexedDB), `memory` (history, about me)
@@ -25,7 +26,9 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - Groq: same Responses API at `api.groq.com/openai/v1`, without `store`, `include`, `prompt_cache_key` or `max_turns`. Search is `{type:'browser_search'}`, gpt-oss models only, and can't be combined with structured output. Free tier: 8K tokens a minute, so keep prompts, tools and history small. Docs: console.groq.com/docs (append `.md`).
 - Fish Audio: `POST /v1/tts`, engine in the `model` header, voice in `reference_id`. Reference: github.com/fishaudio/docs. An unknown engine name is silently billed as `s3-pro`.
 
-- **CORS:** all three APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these three hosts.
+- **No made-up facts:** the model never writes a score (`describeGame` does), and live questions are shown only after `verifiedSearch` returns `searched: true`. Links or citation marks in a reply are not proof. Groq searches use `/chat/completions` because it documents `executed_tools`; its contents for `browser_search` are undocumented, and a missing record means refusing.
+- ESPN: `site.api.espn.com`, unofficial, no key. `dates` accepts a day or month; ranges return 400. Its bot filter gives headless Chromium a 403, so don't test it live with Playwright; use curl data.
+- **CORS:** all three APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these hosts and ESPN.
 
 ## Run and test
 - `npm start`, then http://localhost:8000 (add `?debug` for a state switcher)

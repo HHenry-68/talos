@@ -108,7 +108,7 @@ export class Panels {
   async data() {
     this.tasks = (await all('tasks')).filter((t) => !t.done);
     this.processes();
-    const [notes, about, past, feeds] = await Promise.all([all('notes'), aboutMe(), history(), get('feeds')]);
+    const [notes, about, past, feeds, sports] = await Promise.all([all('notes'), aboutMe(), history(), get('feeds'), get('sports')]);
     const last = past.at(-1);
     el.memory.replaceChildren(
       pair('About you:', about.split('\n').filter(Boolean).at(-1) ?? 'nothing saved yet'),
@@ -116,19 +116,27 @@ export class Panels {
       pair('Last discussed:', last ? ago(last.at) : 'never'),
     );
     this.feeds(feeds);
+    this.sports(sports);
   }
 
   feeds(feeds, busy = false) {
     const wait = busy ? 'Searching…' : 'Tap to update';
     for (let i = 0; i < 3; i++) {
       el[`world${i}`].replaceChildren(span(feeds?.world[i] ?? (i ? '' : wait)));
-      const story = feeds?.sports[i];
-      el[`sports${i}`].replaceChildren(span(story?.title ?? (i ? '' : wait)), span(story?.detail ?? (i || busy ? '' : 'Pulls live headlines'), 'line dim'));
     }
-    el.insight.textContent = feeds?.insight || wait;
-    el.insight.title = feeds?.insight ?? '';
-    el.predictionLabel.replaceChildren(span(feeds?.prediction?.label ?? (feeds ? 'None published yet' : wait)));
-    el.predictionValue.textContent = feeds?.prediction ? `${feeds.prediction.percent}%` : '--';
-    el.sportsStamp.textContent = busy ? 'updating' : feeds ? ago(feeds.at) : '';
+  }
+
+  sports(sports) {
+    for (let i = 0; i < 3; i++) {
+      const game = sports?.games[i];
+      el[`sports${i}`].replaceChildren(span(game?.title ?? (i ? '' : 'Tap to load scores')), span(game?.detail ?? '', 'line dim'));
+    }
+    const waiting = sports ? '' : 'Loading…';
+    el.insight.textContent = sports?.headline || waiting || 'No recent headline';
+    el.insight.title = sports?.headline ? `${sports.headline} (ESPN)` : '';
+    el.predictionLabel.replaceChildren(span(sports?.prediction?.label ?? (waiting || 'No odds posted yet')));
+    el.predictionLabel.title = 'Win chance implied by current betting odds, via ESPN';
+    el.predictionValue.textContent = sports?.prediction ? `${sports.prediction.percent}%` : '--';
+    el.sportsStamp.textContent = sports ? ago(sports.at) : '';
   }
 }

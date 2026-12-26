@@ -20,6 +20,8 @@ const answer = (text, annotations = []) => {
     { type: 'response.completed', response: { status: 'completed', output: [item] } },
   ]);
 };
+// The same answer, preceded by proof that a search ran.
+const searched = (...args) => answer(...args).replaceAll('"output":[', '"output":[{"type":"web_search_call","id":"w1","status":"completed"},');
 const call = (name, args) => {
   const items = [{ type: 'reasoning', id: 'r1', summary: [], encrypted_content: 'opaque' }, { type: 'function_call', id: 'f1', call_id: 'c1', name, arguments: JSON.stringify(args) }];
   return sse([...items.map((item) => ({ type: 'response.output_item.done', item })), { type: 'response.completed', response: { status: 'completed', output: items } }]);
@@ -66,9 +68,22 @@ function tone() {
     if (request.url().endsWith('/models')) return route.fulfill({ headers: cors, json: { data: [{ id: 'grok-4.7' }] } });
     grok.push({ headers: request.headers(), body: request.postDataJSON() });
     const next = script.shift();
+    if (next.choices) return route.fulfill({ headers: cors, json: next });
     if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: next.error } });
     route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
   });
+  // Real shape and real games from the feed on 2026-12-26; the clock is frozen to match.
+  const game = (date, state, detail, away, home, extra = {}) => ({ date, status: { type: { state, completed: state === 'post', shortDetail: detail } }, competitions: [{ competitors: [home, away].map(([displayName, abbreviation, score], i) => ({ homeAway: i ? 'away' : 'home', score: String(score), team: { displayName, shortDisplayName: displayName.split(' ').at(-1), abbreviation } })), ...extra }] });
+  const nfl = { events: [
+    game('2026-12-26T21:30Z', 'pre', '12/26 - 4:30 PM EST', ['Cincinnati Bengals', 'CIN', 0], ['Indianapolis Colts', 'IND', 0], { odds: [{ moneyline: { home: { close: { odds: '+337' } }, away: { close: { odds: '-430' } } } }] }),
+    game('2026-12-25T21:30Z', 'post', 'Final', ['Buffalo Bills', 'BUF', 24], ['Denver Broncos', 'DEN', 20]),
+    game('2026-12-26T01:15Z', 'post', 'Final', ['Los Angeles Rams', 'LAR', 13], ['Seattle Seahawks', 'SEA', 20], { headlines: [{ shortLinkText: 'Seahawks hold off Rams' }] }),
+    game('2026-12-20T18:00Z', 'post', 'Final', ['Cincinnati Bengals', 'CIN', 31], ['Houston Texans', 'HOU', 10]),
+  ] };
+  let scoreboardUp = true;
+  await context.route('https://site.api.espn.com/**', (route) => (scoreboardUp && route.request().url().includes('202612')
+    ? route.fulfill({ headers: cors, json: nfl }) : route.fulfill({ status: scoreboardUp ? 200 : 503, headers: cors, json: { events: [] } })));
+  await context.clock.install({ time: new Date('2026-12-26T06:00:00Z') });
   const groq = [];
   await context.route('https://api.groq.com/**', (route) => {
     const request = route.request();
@@ -76,6 +91,7 @@ function tone() {
     if (request.url().endsWith('/models')) return route.fulfill({ headers: cors, json: { data: [{ id: 'openai/gpt-oss-120b' }] } });
     groq.push({ url: request.url(), headers: request.headers(), body: request.postDataJSON() });
     const next = script.shift();
+    if (next.choices) return route.fulfill({ headers: cors, json: next });
     if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: { message: next.error } } });
     route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
   });
@@ -98,7 +114,7 @@ function tone() {
   await step('first launch opens Settings, saves keys, extracts a voice ID from a link', async () => {
     await page.goto(base);
     await page.waitForSelector('#settings[open]');
-    await page.fill('[name=grokKey]', 'test-grok');
+    await page.fill('[name=grokKey]', 'xai-test');
     await page.fill('[name=fishKey]', 'test-fish');
     await page.fill('[name=fishVoice]', 'https://fish.audio/m/933563129e564b19a115bedd57b7406a/');
     await page.click('#test-grok');
@@ -109,8 +125,8 @@ function tone() {
   });
 
   await step('streams a reply, shows source chips, and speaks it in order', async () => {
-    script = [answer('The Bengals won 27-20 on Sunday. [[1]](https://www.espn.com/nfl/recap) That moves them to **9-6**, and the defence did most of the work.\n\n- Next: Ravens\n- Kickoff: 8:20 PM', [{ type: 'url_citation', url: 'https://www.espn.com/nfl/recap', title: '1' }])];
-    await say('How did the Bengals do?');
+    script = [searched('The council approved the plan on Sunday. [[1]](https://www.espn.com/nfl/recap) That covers **three** districts, and the mayor did most of the work.\n\n- Next: a vote\n- Starts: 8:20 PM', [{ type: 'url_citation', url: 'https://www.espn.com/nfl/recap', title: '1' }])];
+    await say('What is the latest news on the city plan?');
     await state('speaking');
     await page.waitForSelector('.chips a');
     await page.waitForTimeout(500);
@@ -118,12 +134,12 @@ function tone() {
     assert.equal(await page.textContent('.chips a'), 'espn.com');
     await state('idle');
     const { body, headers } = grok[0];
-    assert.equal(headers.authorization, 'Bearer test-grok');
+    assert.equal(headers.authorization, 'Bearer xai-test');
     assert.equal(body.model, 'grok-4.7');
     assert.equal(body.store, false);
     assert.match(body.input[0].content, /^You are Talos/);
-    assert.deepEqual(body.tools.slice(0, 2), [{ type: 'web_search' }, { type: 'x_search' }]);
-    assert.equal(fish[0].body.text, 'The Bengals won 27-20 on Sunday.');
+    assert.deepEqual(body.tools, [{ type: 'web_search' }, { type: 'x_search' }]);
+    assert.equal(fish[0].body.text, 'The council approved the plan on Sunday.');
     assert.equal(fish[0].body.reference_id, '933563129e564b19a115bedd57b7406a');
     assert.equal(fish[0].headers.model, 's3-pro-free');
     assert.ok(fish.every((f) => !/http|\*/.test(f.body.text)));
@@ -140,7 +156,7 @@ function tone() {
     assert.equal(sent.at(-1).call_id, 'c1');
     assert.equal(JSON.parse(sent.at(-1).output).started, 'Focus');
     assert.ok(sent.some((i) => i.type === 'reasoning'));
-    assert.ok(grok[0].body.input.some((i) => i.content === 'How did the Bengals do?'), 'history is sent');
+    assert.ok(grok[0].body.input.some((i) => i.content === 'What is the latest news on the city plan?'), 'history is sent');
   }, 'chat');
 
   await step('tasks, notes and memory tools', async () => {
@@ -218,15 +234,15 @@ function tone() {
     script = [
       { status: 429, error: 'Rate limit reached for model. Please try again in 450ms. Need more tokens? Upgrade today.' },
       call('add_task', { title: 'Call Sam' }),
-      answer('Done, and the Ravens won 24\u201117.\u30102\u2020L6-L10\u3011\n\nSources: [ESPN](https://www.espn.com/a), [NFL](https://www.nfl.com/b)'),
+      answer('Done, and he is a top\u2011notch caller.\u30102\u2020L6-L10\u3011\n\nSources: [ESPN](https://www.espn.com/a), [NFL](https://www.nfl.com/b)'),
     ];
     fish.length = 0;
-    await say('Add a task to call Sam, and who won?');
+    await say('Add a task to call Sam');
     await page.waitForFunction(() => document.querySelectorAll('.msg:last-child .chips a').length === 2);
     const text = await page.textContent('.msg:last-child');
     assert.doesNotMatch(text, /\u3010|Sources/);
     await state('idle');
-    assert.equal(fish.map((f) => f.body.text).join(' '), 'Done, and the Ravens won 24-17.');
+    assert.equal(fish.map((f) => f.body.text).join(' '), 'Done, and he is a top-notch caller.');
     const { url, headers, body } = groq[0];
     assert.equal(url, 'https://api.groq.com/openai/v1/responses');
     assert.equal(headers.authorization, 'Bearer gsk_test');
@@ -235,10 +251,23 @@ function tone() {
     for (const field of ['store', 'include', 'prompt_cache_key', 'max_turns']) assert.ok(!(field in body), field);
     assert.equal(groq[2].body.input.at(-1).type, 'function_call_output');
 
-    script = [answer('Here you go:\n```json\n' + JSON.stringify({ world: ['X', 'Y', 'Z'], sports: [], insight: 'I', prediction: { label: 'L', percent: 61 } }) + '\n```')];
-    await page.click('[data-hotspot=predictionPanel]');
-    await page.waitForFunction(() => document.querySelector('[data-region=predictionValue]').textContent === '61%');
-    assert.ok(!('text' in groq.at(-1).body));
+    // Groq searches go through Chat Completions, whose server-side record is the proof and the source list.
+    const found = (content, urls) => ({ choices: [{ message: { content, executed_tools: urls && [{ index: 0, type: 'browser_search', arguments: '{}', output: 'page text', search_results: { results: urls.map((url) => ({ url, title: 'T' })) } }] } }] });
+    script = [found('Here you go:\n```json\n' + JSON.stringify({ world: ['X', 'Y', 'Z'] }) + '\n```', ['https://apnews.com/a'])];
+    await page.click('[data-hotspot=worldPanel]');
+    await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Z');
+    assert.equal(groq.at(-1).url, 'https://api.groq.com/openai/v1/chat/completions');
+    assert.equal(groq.at(-1).body.tool_choice, 'required');
+
+    script = [found('Rates held steady, [says AP](https://made-up.example/x).', ['https://apnews.com/rates'])];
+    await say('Latest news on interest rates?');
+    await page.waitForFunction(() => document.querySelector('.msg:last-child .chips a')?.href === 'https://apnews.com/rates');
+    assert.equal(await page.locator('.msg:last-child a[href*="made-up"]').count(), 0, 'invented links are dropped');
+    await state('idle');
+    script = [found('Rates rose. Sources: [AP](https://apnews.com/fake)\u30101\u2020L1\u3011')];
+    await say('Any news today?');
+    await page.waitForFunction(() => document.querySelector('.msg:last-child').textContent.includes("I won't guess"));
+    await state('idle');
 
     script = [{ status: 429, error: 'Rate limit reached. Please try again in 7m12s.' }];
     await say('Again');
@@ -255,12 +284,57 @@ function tone() {
     await state('idle');
   }, 'interface');
 
-  await step('headline panels fill on tap', async () => {
-    script = [answer(JSON.stringify({ world: ['One', 'Two', 'Three'], sports: [{ title: 'A', detail: '1-0' }, { title: 'B', detail: '2-0' }, { title: 'C', detail: '3-0' }], insight: 'An insight.', prediction: { label: 'None', percent: -1 } }))];
-    await page.click('[data-hotspot=sportsPanel]');
+  await step('panels show real games, real odds, and searched headlines', async () => {
+    const text = (region) => page.textContent(`[data-region=${region}]`);
+    await page.waitForFunction(() => document.querySelector('[data-region=sports0]').textContent.includes('Rams 13, Seahawks 20'));
+    assert.match(await text('sports2'), /Bengals at Colts/);
+    assert.equal(await text('predictionValue'), '78%');
+    assert.equal(await text('predictionLabel'), 'Bengals to beat Colts');
+    assert.equal(await text('insight'), 'Seahawks hold off Rams');
+    script = [searched(JSON.stringify({ world: ['One', 'Two', 'Three'] }))];
+    await page.click('[data-hotspot=worldPanel]');
     await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Three');
-    assert.equal(await page.textContent('[data-region=predictionValue]'), '--');
     await page.screenshot({ path: path.join(shots, 'panels.png') });
+  }, 'interface');
+
+  const last = () => page.evaluate(() => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent ?? '');
+  const lastIs = (part) => page.waitForFunction((p) => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent.includes(p), part);
+  await step('never invents a score', async () => {
+    // The exact failure reported: a made-up final for a game that has not been played.
+    script = [call('get_scores', { league: 'nfl', when: 'recent' })];
+    await say('What is the latest NFL game score?');
+    await lastIs('Seattle Seahawks beat the Los Angeles Rams 20-13');
+    assert.doesNotMatch(await last(), /28.17|Colts/);
+    assert.equal(grok.at(-1).body.tool_choice, 'required');
+    await state('idle');
+
+    script = [call('get_scores', { league: 'nfl', team: 'Bengals', when: 'recent' })];
+    await say('Did the Bengals win?');
+    await lastIs("That one hasn't been played yet.");
+    assert.match(await last(), /Cincinnati Bengals beat the Houston Texans 31-10/);
+    await state('idle');
+
+    // A score slipped into an ordinary answer is caught, withdrawn, and looked up.
+    script = [answer('Sure. The Bengals beat the Colts 28\u201117 in that game.'), call('get_scores', { league: 'nfl', team: 'Colts', when: 'recent' })];
+    await say('Tell me something fun about Cincinnati');
+    await lastIs("hasn't been played yet");
+    assert.doesNotMatch(await page.textContent('#log'), /28.17/);
+    assert.ok(fish.every((f) => !/28.17/.test(f.body.text)), 'and is never spoken');
+    await state('idle');
+  }, 'interface');
+
+  await step('refuses when nothing was searched', async () => {
+    script = [answer('The price is $412 today.')];
+    await say('What is the price of gold today?');
+    await lastIs("I won't guess");
+    assert.doesNotMatch(await last(), /412/);
+    await state('idle');
+    scoreboardUp = false;
+    script = [call('get_scores', { league: 'nfl', when: 'recent' }), answer('Bengals 28, Colts 17.')];
+    await say('What was the latest NFL score?');
+    await page.waitForFunction(() => [...document.querySelectorAll('.msg.assistant')].filter((n) => n.textContent.includes("I won't guess")).length === 2);
+    scoreboardUp = true;
+    await state('idle');
   }, 'interface');
 
   await step('keyboard: / focuses the input; drawer opens', async () => {

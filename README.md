@@ -57,7 +57,8 @@ Keys are stored unencrypted in this browser's `localStorage`, so use Talos on yo
 | Microphone button, top right | Turn "Hey Talos" on or off |
 | Speaker button | Mute or unmute spoken replies |
 | Tap Active Processes, Memory Summary or the Memory icon | Edit tasks, notes and memory |
-| Tap a news, insight or prediction panel | Fetch fresh headlines (one search on your AI key) |
+| Tap the news panel | Fetch fresh headlines (one search on your AI key) |
+| Tap a sports, insight or prediction panel | Refresh from ESPN's scoreboard (free, no key) |
 
 Things to try:
 
@@ -73,7 +74,10 @@ Things to try:
 - **Timers and reminders only sound while Talos is open.** Missed ones appear when you reopen it.
 - **Speech recognition is Chrome's.** It sends microphone audio to Google. "Hey Talos" mode keeps the mic open while Talos is on screen.
 - **Groq's free plan is small:** as of December 2026, 10 requests a minute, 100 a day, and 8,000 tokens a minute for the default model. Web searches use a lot of that. Talos waits out short limits and tells you about long ones. Upgrading at console.groq.com raises them.
-- **Groq has no X (Twitter) search**, and its source links are written by the model, so check any that matter.
+- **Groq has no X (Twitter) search.**
+- **Scores come from ESPN's public scoreboard, never from the AI**, which can invent them. The feed is unofficial and could change or stop. Covered: NFL, college football, NBA, WNBA, men's college basketball, MLB, NHL, Premier League, MLS.
+- **News, prices and similar questions need proof of a search.** If the AI service has no record of one, Talos says it couldn't confirm the answer. A searched answer can still be wrong, so check the linked sources when it matters.
+- **The win chance** is worked out from betting odds. It is not a prediction by Talos.
 - **Costs:** Grok bills for tokens and for each search. "Low" thinking effort is the cheapest and quickest.
 - The Performance panel shows real figures a web page can read: frame rate, battery, app memory and network. The small charts are part of the artwork and carry no data.
 

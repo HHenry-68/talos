@@ -7,6 +7,7 @@ const lines = ({ name, console, host }) => ({
   forbidden: `${name} says this key lacks permission for that. Check its access at ${console}.`,
   rate: 'I am being rate limited. Give it a moment and ask again.',
   large: `That was too much text for this ${name} plan's per-minute limit. Try a shorter question, or upgrade at ${console}.`,
+  unverified: 'I could not confirm that with a live search, so I left it out.',
   nosearch: 'This model has no web search. Clear the model box in Settings to use the default.',
   tool: 'I fumbled one of my own tools. Ask me again.',
   model: `${name} does not recognize that model name. Check it in Settings.`,

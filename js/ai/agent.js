@@ -1,64 +1,113 @@
-// One user turn: stream Grok, run any local tools it asks for, and repeat until it answers.
+// One user turn. Questions about live facts take a checked path: the data is fetched first, and the
+// reply is shown only if it rests on that data. Everything else streams, with local tools available.
 import { streamResponse, ServiceError } from './grok.js';
 import { systemPrompt } from './prompt.js';
+import { verifiedSearch } from './search.js';
+import { route, claimsScore } from './verify.js';
 import { toolSchemas, runTool } from '../tools/index.js';
-import { aboutMe, recentHistory, remember } from '../storage/memory.js';
+import { scoreTool, fetchScores, describeGames } from '../tools/scores.js';
+import { aboutMe, history, recentHistory, remember } from '../storage/memory.js';
 import { provider, activeModel } from './providers.js';
 import { isReady } from '../net/endpoints.js';
 
 const MAX_ROUNDS = 5;
 const cacheKey = `talos-${crypto.randomUUID()}`;
+export const UNVERIFIED = "I couldn't confirm that with a live source, so I won't guess. Try again in a minute, or ask it another way.";
 
-export async function ask(text, { signal, onText, onActivity } = {}) {
+class NeedsChecking extends Error {}
+
+export async function ask(text, { signal, onText, onActivity, onRestart } = {}) {
   if (!(await isReady('grok'))) throw new ServiceError('nokey');
+  const started = performance.now();
+  const sources = new Map();
   const search = provider().searchTools(activeModel());
-  const past = (await recentHistory()).map(({ role, content }) => ({ role, content }));
   const input = [
     { role: 'system', content: systemPrompt({ about: await aboutMe(), search: search[0]?.type }) },
-    ...past,
+    ...(await recentHistory()).map(({ role, content }) => ({ role, content })),
     { role: 'user', content: text },
   ];
-  const tools = [...search, ...toolSchemas];
-  const started = performance.now();
   let latency = 0;
-  let reply = '';
-  const sources = new Map();
+  const heard = () => { latency ||= Math.round(performance.now() - started); };
 
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    let roundText = '';
-    const output = await streamResponse({
-      input, tools, prompt_cache_key: cacheKey, max_turns: 6,
-      ...(round === MAX_ROUNDS - 1 && { tool_choice: 'none' }),
-    }, {
-      signal,
-      onText(delta) {
-        latency ||= Math.round(performance.now() - started);
-        if (!roundText && reply) { reply += '\n\n'; onText?.('\n\n'); }
-        roundText += delta;
-        reply += delta;
-        onText?.(delta);
-      },
-      onItem(item, phase) {
-        if (phase === 'added') onActivity?.(item.type);
-        for (const part of item.content ?? []) {
-          for (const note of part.annotations ?? []) {
-            if (note.type === 'url_citation') sources.set(note.url, note.title);
-          }
+  const call = (request, stream) => streamResponse({ prompt_cache_key: cacheKey, max_turns: 6, ...request }, {
+    signal,
+    onText(delta) { heard(); stream?.(delta); },
+    onItem(item, phase) {
+      if (phase === 'added') onActivity?.(item.type);
+      for (const part of item.content ?? []) {
+        for (const note of part.annotations ?? []) {
+          if (note.type === 'url_citation') sources.set(note.url, note.title);
         }
-      },
-    });
+      }
+    },
+  });
 
-    const calls = output.filter((item) => item.type === 'function_call');
-    if (!calls.length) break;
-    input.push(...provider().replay(output));
-    for (const call of calls) {
-      const result = await runTool(call.name, call.arguments);
-      input.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) });
-    }
-    signal?.throwIfAborted();
+  // Web search is mandatory here. Without the provider's record of a search, there is no answer.
+  async function live(messages = input, { allowScores = true } = {}) {
+    if (!search.length) return { reply: UNVERIFIED };
+    onActivity?.('web_search');
+    const found = await verifiedSearch({ input: messages, signal });
+    if (!found.searched || !found.text.trim() || (!allowScores && claimsScore(found.text))) return { reply: UNVERIFIED };
+    for (const [url, title] of found.sources) sources.set(url, title);
+    return { reply: found.text, verified: true };
   }
 
+  // The model only picks the league, team and dates. The scores are worded from the feed itself.
+  async function scores() {
+    onActivity?.('web_search');
+    const items = await call({ input, tools: [scoreTool], tool_choice: 'required' });
+    const request = items.find((item) => item.type === 'function_call');
+    let data;
+    try { data = await fetchScores(JSON.parse(request.arguments), signal); }
+    catch (error) {
+      if (signal?.aborted) throw error;
+      return live(input, { allowScores: false }); // no scoreboard, so no scores
+    }
+    if (!data.games.length) return live();
+    sources.set(data.source, 'ESPN');
+    return { reply: describeGames(data), verified: true };
+  }
+
+  async function open() {
+    const messages = [...input];
+    let reply = '';
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      let roundText = '';
+      const output = await call({
+        input: messages, tools: [...search, ...toolSchemas], ...(round === MAX_ROUNDS - 1 && { tool_choice: 'none' }),
+      }, (delta) => {
+        const joined = !roundText && reply ? `\n\n${delta}` : delta;
+        roundText += delta;
+        reply += joined;
+        // A score appearing in an unplanned answer gets looked up before it is shown.
+        if (claimsScore(reply)) throw new NeedsChecking();
+        onText?.(joined);
+      });
+      const calls = output.filter((item) => item.type === 'function_call');
+      if (!calls.length) break;
+      messages.push(...provider().replay(output));
+      for (const { name, arguments: args, call_id } of calls) {
+        messages.push({ type: 'function_call_output', call_id, output: JSON.stringify(await runTool(name, args)) });
+      }
+      signal?.throwIfAborted();
+      if (calls.some((c) => c.name === 'daily_briefing')) return { ...(await live(messages)), kind: 'live' };
+    }
+    return { reply, shown: true };
+  }
+
+  let kind = route(text, (await history()).at(-1)?.kind);
+  let result;
+  if (kind === 'open') {
+    try { result = await open(); } catch (error) {
+      if (!(error instanceof NeedsChecking)) throw error;
+      onRestart?.();
+      kind = 'scores';
+    }
+  }
+  if (!result) result = kind === 'scores' ? await scores() : await live();
+  const { reply, verified = false, shown } = result;
   if (!reply.trim()) throw new ServiceError('interrupted');
-  await remember(text, reply);
+  if (!shown) onText?.(reply);
+  await remember(text, reply, { kind: result.kind ?? kind, verified });
   return { reply, sources, latency };
 }
