@@ -1,0 +1,241 @@
+import { buildStage, el } from './ui/stage.js';
+import { Animation } from './ui/animation.js';
+import { Chat } from './ui/chat.js';
+import { Panels } from './ui/panels.js';
+import { initSettings, openSettings } from './ui/settings-panel.js';
+import { initDrawer, openDrawer } from './ui/drawer.js';
+import { settings, saveSettings } from './storage/settings.js';
+import { history } from './storage/memory.js';
+import { get } from './storage/db.js';
+import { ask } from './ai/agent.js';
+import { refreshFeeds } from './ai/feeds.js';
+import { explain } from './ai/errors.js';
+import { isReady } from './net/endpoints.js';
+import { Speaker } from './voice/tts.js';
+import { Mic } from './voice/mic.js';
+import { SentenceSplitter } from './voice/speech-text.js';
+import { audioContext, chime } from './voice/audio.js';
+import { startAlarms, notify } from './tools/alarms.js';
+
+const LABELS = { idle: 'STANDING BY', listening: 'LISTENING', thinking: 'ANALYZING', speaking: 'SPEAKING' };
+const $ = (id) => document.getElementById(id);
+
+const stage = buildStage();
+const prompt = $('prompt');
+const animation = new Animation($('fx'));
+const chat = new Chat();
+const panels = new Panels(animation);
+let turn = null; // AbortController for the request in flight
+
+function setState(state, source = null, label = LABELS[state]) {
+  stage.dataset.state = state;
+  if (el.coreStatus.textContent !== label) el.coreStatus.textContent = label;
+  animation.setState(state);
+  animation.setSource(source);
+}
+
+function toast(message, { alarm = false, ms = 6000 } = {}) {
+  const node = Object.assign(document.createElement('div'), { className: `toast${alarm ? ' alarm' : ''}` });
+  const close = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Dismiss', onclick: () => node.remove() });
+  node.append(message, close);
+  $('toasts').append(node);
+  if (!alarm) setTimeout(() => node.remove(), ms);
+}
+
+const speaker = new Speaker({
+  onStart: (source) => setState('speaking', source),
+  onIdle: () => { if (!turn && stage.dataset.state !== 'listening') setState('idle'); },
+  onNotice: (message) => toast(message),
+});
+
+const mic = new Mic({
+  onStart: (source) => { halt(); setState('listening', source ?? null); },
+  onInterim: (text) => { prompt.value = text; },
+  onFinal: (text) => { prompt.value = ''; send(text); },
+  onEnd: () => { prompt.value = ''; if (stage.dataset.state === 'listening') setState('idle'); },
+  onProblem: (message, wakeOff) => { toast(message); if (wakeOff) saveSettings({ wakeOn: false }); },
+  onWake: () => { halt(); setState('listening'); },
+});
+
+// Stops speech and any request in flight.
+function halt() {
+  turn?.abort();
+  turn = null;
+  speaker.stop();
+}
+function stopAll() {
+  halt();
+  mic.cancel();
+  setState('idle');
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text) return;
+  halt();
+  if (/^(stop|cancel|never ?mind|be quiet|shut up)[.!]?$/i.test(text)) return setState('idle');
+  if (!(await isReady('grok'))) {
+    toast(explain({ kind: 'nokey' }));
+    prompt.value = text; // keep what they typed
+    setState('idle');
+    return openSettings();
+  }
+
+  const mine = (turn = new AbortController());
+  chat.show();
+  chat.add('user', text);
+  const view = chat.stream();
+  setState('thinking');
+  const aloud = settings().voiceOn;
+  if (aloud) speaker.begin();
+  const splitter = new SentenceSplitter((sentence) => speaker.say(sentence));
+  try {
+    const { sources, latency } = await ask(text, {
+      signal: mine.signal,
+      onText(delta) {
+        if (turn !== mine) return;
+        view.push(delta);
+        if (aloud) splitter.push(delta);
+      },
+      onActivity(type) {
+        if (turn !== mine || stage.dataset.state !== 'thinking') return;
+        setState('thinking', null, /search|custom_tool/.test(type) ? 'SEARCHING' : LABELS.thinking);
+      },
+    });
+    view.finish(sources);
+    if (turn !== mine) return;
+    panels.setLatency(latency);
+    turn = null;
+    if (aloud) { splitter.end(); speaker.finish(); }
+    else setState('idle');
+  } catch (error) {
+    view.discard();
+    if (mine.signal.aborted || error.name === 'AbortError') return;
+    turn = null;
+    chat.add('error', explain(error));
+    speaker.stop();
+    setState('idle');
+  }
+}
+
+let refreshing = false;
+async function updateFeeds() {
+  if (refreshing) return;
+  if (!(await isReady('grok'))) return openSettings();
+  refreshing = true;
+  panels.feeds(null, true);
+  try { await refreshFeeds(); }
+  catch (error) { toast(explain(error)); }
+  finally { refreshing = false; panels.feeds(await get('feeds')); }
+}
+
+function fill(text) {
+  prompt.value = text;
+  prompt.focus();
+}
+const talk = () => (stage.dataset.state === 'listening' ? mic.release() : mic.start());
+const actions = {
+  mic: talk,
+  core: () => (speaker.busy || turn ? stopAll() : talk()),
+  send: submit,
+  search: () => fill('Search the web for '),
+  analyze: () => fill('Analyze the matchup: '),
+  strategy: () => fill('Give me fantasy football strategy for '),
+  control: openSettings,
+  memoryIcon: () => openDrawer('notes'),
+  memoryPanel: () => openDrawer('memory'),
+  tasksPanel: () => openDrawer('tasks'),
+  worldPanel: updateFeeds, sportsPanel: updateFeeds, insightPanel: updateFeeds, predictionPanel: updateFeeds,
+};
+$('hotspots').addEventListener('click', (event) => actions[event.target.dataset.hotspot]?.());
+
+function submit() {
+  const text = prompt.value;
+  prompt.value = '';
+  send(text);
+}
+$('composer').addEventListener('submit', (event) => { event.preventDefault(); submit(); });
+$('stop-btn').onclick = stopAll;
+$('settings-btn').onclick = openSettings;
+$('voice-btn').onclick = () => {
+  saveSettings({ voiceOn: !settings().voiceOn });
+  if (!settings().voiceOn) { speaker.stop(); if (!turn) setState('idle'); }
+};
+$('wake-btn').onclick = () => saveSettings({ wakeOn: !settings().wakeOn });
+
+function applySettings() {
+  $('voice-btn').setAttribute('aria-pressed', settings().voiceOn);
+  $('wake-btn').setAttribute('aria-pressed', settings().wakeOn);
+  mic.setWake(settings().wakeOn);
+}
+addEventListener('talos:settings', applySettings);
+document.addEventListener('visibilitychange', () => (document.hidden ? mic.pauseWake() : mic.resumeWake()));
+
+// Space = talk (tap to toggle, or hold), Esc = stop, / = type.
+let spaceDown = 0;
+const typing = (event) => event.target.closest?.('input, textarea, select, button, a, dialog');
+addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !document.querySelector('dialog[open]')) return stopAll();
+  if (event.ctrlKey || event.altKey || event.metaKey || typing(event)) return;
+  if (event.key === '/') { event.preventDefault(); prompt.focus(); }
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (event.repeat || spaceDown) return;
+    if (stage.dataset.state === 'listening') return mic.release();
+    spaceDown = performance.now();
+    mic.start({ hold: true });
+  }
+});
+addEventListener('keyup', (event) => {
+  if (event.code !== 'Space' || !spaceDown) return;
+  const held = performance.now() - spaceDown;
+  spaceDown = 0;
+  if (held > 350) mic.release();
+});
+addEventListener('blur', () => { if (spaceDown) { spaceDown = 0; mic.release(); } });
+// Chrome only lets audio start after a user gesture; unlock it on the first one.
+addEventListener('pointerdown', () => audioContext(), { once: true });
+addEventListener('keydown', () => audioContext(), { once: true });
+
+initSettings();
+initDrawer(() => { stopAll(); chat.clear(); });
+applySettings();
+setState('idle');
+
+startAlarms((alarm, late) => {
+  const line = late ? `While I was away: ${alarm.label}` : alarm.kind === 'timer' ? `Time's up: ${alarm.label}` : `Reminder: ${alarm.label}`;
+  toast(line, { alarm: true });
+  notify('Talos', line);
+  chime();
+  if (settings().voiceOn && !late && !turn && !speaker.busy && stage.dataset.state === 'idle') {
+    setTimeout(() => {
+      if (turn || speaker.busy || stage.dataset.state !== 'idle') return;
+      speaker.begin();
+      speaker.say(line);
+      speaker.finish();
+    }, 2200);
+  }
+});
+
+history().then((messages) => chat.load(messages));
+isReady('grok').then((ready) => { if (!ready && !new URLSearchParams(location.search).has('debug')) openSettings(); });
+
+// ?debug adds a state switcher for checking the animations without any API keys.
+if (new URLSearchParams(location.search).has('debug')) {
+  const box = $('debug');
+  box.hidden = false;
+  const fake = {
+    level: () => 0.35 + 0.3 * Math.sin(performance.now() / 130) * Math.sin(performance.now() / 410),
+    fill: (bins) => { for (let i = 0; i < bins.length; i++) bins[i] = Math.max(0, 230 - i * 3) * (0.55 + 0.45 * Math.sin(i * 0.9 + performance.now() / 110)); },
+  };
+  for (const state of Object.keys(LABELS)) {
+    box.append(Object.assign(document.createElement('button'), {
+      type: 'button', textContent: state,
+      onclick: () => setState(state, state === 'listening' || state === 'speaking' ? fake : null),
+    }));
+  }
+}
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

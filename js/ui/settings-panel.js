@@ -1,0 +1,76 @@
+import { settings, saveSettings, parseVoiceId } from '../storage/settings.js';
+import { grokFetch, errorFrom } from '../ai/grok.js';
+import { explain } from '../ai/errors.js';
+import { synthesize, explainFish } from '../voice/tts.js';
+import { audioContext } from '../voice/audio.js';
+
+const dialog = document.getElementById('settings');
+const form = document.getElementById('settings-form');
+const field = (name) => form.elements.namedItem(name);
+const NAMES = [...form.elements].filter((e) => e.name).map((e) => e.name);
+
+export function openSettings() {
+  const current = settings();
+  for (const name of NAMES) {
+    const input = field(name);
+    if (input.type === 'checkbox') input.checked = current[name];
+    else input.value = current[name];
+  }
+  for (const output of form.querySelectorAll('output')) output.textContent = '';
+  if (!dialog.open) dialog.showModal();
+}
+
+function values() {
+  const patch = {};
+  for (const name of NAMES) {
+    const input = field(name);
+    patch[name] = input.type === 'checkbox' ? input.checked : input.value.trim();
+  }
+  patch.fishVoice = parseVoiceId(patch.fishVoice);
+  return patch;
+}
+
+// Tests save what's typed first, so they exercise exactly what Talos will use.
+async function test(output, action) {
+  saveSettings(values());
+  output.className = '';
+  output.textContent = 'Testing…';
+  try {
+    output.textContent = await action();
+    output.className = 'ok';
+  } catch (error) {
+    output.textContent = error.text ?? error.message;
+    output.className = 'bad';
+  }
+}
+const fail = (text) => Object.assign(new Error(text), { text });
+
+export function initSettings() {
+  form.addEventListener('submit', () => saveSettings(values()));
+  document.getElementById('settings-cancel').onclick = () => dialog.close();
+
+  document.getElementById('test-grok').onclick = () => test(document.getElementById('grok-result'), async () => {
+    let response;
+    try {
+      response = await grokFetch('/models');
+      if (!response.ok) throw await errorFrom(response);
+    } catch (error) { throw fail(explain(error)); }
+    const { data = [] } = await response.json();
+    const wanted = settings().grokModel;
+    const known = data.some((m) => m.id === wanted || m.aliases?.includes(wanted));
+    if (!known && data.length) throw fail(`Key works, but "${wanted}" isn't listed. Try ${data.filter((m) => /^grok-\d/.test(m.id)).map((m) => m.id).slice(-3).join(', ')}.`);
+    return 'Connected.';
+  });
+
+  document.getElementById('test-fish').onclick = () => test(document.getElementById('fish-result'), async () => {
+    const ctx = audioContext();
+    let buffer;
+    try { buffer = await synthesize('Talos online. At your service.'); }
+    catch (error) { throw fail(explainFish(error)); }
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.connect(ctx.destination);
+    node.start();
+    return settings().fishVoice ? 'Voice works.' : 'Works, but with a default voice. Add a voice model ID.';
+  });
+}

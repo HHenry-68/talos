@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#050200">
+<meta name="description" content="Talos, a personal voice and text assistant.">
+<title>Talos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="preload" as="image" href="assets/interface.webp">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<main id="stage" data-state="idle">
+  <img id="photo" src="assets/interface.webp" width="1672" height="941" alt="" draggable="false">
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="scan" aria-hidden="true"></div>
+  <div id="panels">
+    <div data-region="coreStatus" role="status" aria-live="polite">STANDING BY</div>
+  </div>
+  <div id="hotspots"></div>
+
+  <section data-region="chat" id="chat" hidden aria-label="Conversation">
+    <div id="chat-bar">
+      <button type="button" id="chat-expand" aria-expanded="false">Expand</button>
+      <button type="button" id="chat-hide">Hide</button>
+    </div>
+    <div id="log" role="log" aria-live="off" tabindex="0"></div>
+  </section>
+
+  <form data-region="input" id="composer" autocomplete="off">
+    <label for="prompt">TALOS:</label>
+    <input id="prompt" type="text" placeholder="How can I assist you today?" enterkeyhint="send" maxlength="8000">
+  </form>
+
+  <div data-region="toolbar" id="toolbar">
+    <button type="button" id="stop-btn" title="Stop (Esc)" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
+    <button type="button" id="voice-btn" title="Voice replies" aria-label="Voice replies" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 9q2 3 0 6M18.5 6.5q4 5.500 0 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg></button>
+    <button type="button" id="wake-btn" title="Hey Talos mode" aria-label="Hey Talos mode" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11q0 7 7 7t7-7M12 18v3"/></svg></button>
+    <button type="button" id="settings-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4M5.300 5.300l2.800 2.800M15.900 15.900l2.800 2.800M5.300 18.700l2.800-2.800M15.900 8.100l2.800-2.800"/></svg></button>
+  </div>
+</main>
+
+<div id="toasts" role="alert"></div>
+<div id="debug" hidden></div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog" id="settings-form">
+    <h2 id="settings-title">Settings</h2>
+    <p class="hint" id="settings-intro">Keys stay in this browser on this device. They are sent only to the service each one belongs to.</p>
+    <fieldset>
+      <legend>Brain: Grok (xAI)</legend>
+      <label>Grok API key<input name="grokKey" type="password" autocomplete="off" spellcheck="false" placeholder="xai-…"></label>
+      <p class="hint">Create one at console.x.ai under API Keys.</p>
+      <div class="row">
+        <label>Model<input name="grokModel" type="text" spellcheck="false" autocomplete="off"></label>
+        <label>Thinking effort<select name="effort"><option value="low">Low (fastest)</option><option value="medium">Medium</option><option value="high">High</option><option value="">Model default</option></select></label>
+      </div>
+      <button type="button" id="test-grok">Test Grok</button> <output id="grok-result"></output>
+    </fieldset>
+    <fieldset>
+      <legend>Voice: Fish Audio</legend>
+      <label>Fish API key<input name="fishKey" type="password" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">Create one at fish.audio/app/api-keys.</p>
+      <label>Voice model ID<input name="fishVoice" type="text" spellcheck="false" autocomplete="off" placeholder="32-character ID, or paste the voice page link"></label>
+      <label>Speech engine<select name="fishModel"><option value="s3-pro-free">S3 Pro, free tier</option><option value="s3-pro">S3 Pro, paid (fastest)</option><option value="s2.1-pro">S2.1 Pro, paid</option></select></label>
+      <button type="button" id="test-fish">Test voice</button> <output id="fish-result"></output>
+    </fieldset>
+    <fieldset>
+      <legend>Preferences</legend>
+      <label class="check"><input name="voiceOn" type="checkbox"> Speak replies aloud</label>
+      <label class="check"><input name="wakeOn" type="checkbox"> "Hey Talos" hands-free mode</label>
+      <p class="hint">Chrome's speech recognition sends microphone audio to Google. Hands-free mode keeps the microphone open while Talos is on screen.</p>
+      <label>Daily briefing topics<input name="topics" type="text" placeholder="NFL, technology, local weather"></label>
+    </fieldset>
+    <div id="proxy-slot"></div>
+    <div class="actions"><button type="button" class="quiet" id="settings-cancel">Cancel</button><button type="submit" value="save" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="drawer" aria-label="Tasks, notes and memory">
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="tasks">Tasks</button>
+    <button type="button" role="tab" data-tab="notes">Notes</button>
+    <button type="button" role="tab" data-tab="memory">Memory</button>
+    <button type="button" id="drawer-close" class="quiet">Close</button>
+  </div>
+  <div id="drawer-body"></div>
+</dialog>
+</body>
+</html>
