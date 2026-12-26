@@ -15,6 +15,7 @@ import { Speaker } from './voice/tts.js';
 import { Mic } from './voice/mic.js';
 import { SentenceSplitter } from './voice/speech-text.js';
 import { audioContext, chime } from './voice/audio.js';
+import { startLive } from './tools/live.js';
 import { startAlarms, notify } from './tools/alarms.js';
 
 const LABELS = { idle: 'STANDING BY', listening: 'LISTENING', thinking: 'ANALYZING', speaking: 'SPEAKING' };
@@ -234,6 +235,21 @@ startAlarms((alarm, late) => {
     }, 2200);
   }
 });
+
+// Live game updates wait their turn: never over the user, a reply, or other speech.
+const waiting = [];
+function sayUpdates() {
+  if (!waiting.length || turn || speaker.busy || stage.dataset.state !== 'idle') return;
+  const lines = waiting.splice(0).slice(-4);
+  chat.show();
+  chat.add('assistant', lines.join('\n\n'));
+  if (!settings().voiceOn) return;
+  speaker.begin();
+  for (const line of lines) speaker.say(line);
+  speaker.finish();
+}
+startLive((lines) => { waiting.push(...lines); sayUpdates(); });
+setInterval(sayUpdates, 1000);
 
 refreshSports().catch(() => {}); // free, and keeps old scores from lingering
 setInterval(() => { if (!document.hidden && navigator.onLine) refreshSports().catch(() => {}); }, 5 * 60_000);

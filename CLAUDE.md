@@ -17,6 +17,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `js/ai/verify.js` decides which questions need a lookup; `js/ai/search.js` runs searches and checks the provider's record that one happened; `js/tools/scores.js` reads ESPN and words the result
 - `js/tools/news.js`: sports headlines from ESPN and Bleacher Report, listed without the AI
 - `relay/worker.js`: Cloudflare Worker that passes Bleacher Report's feed through live. Deployed by hand in the owner's Cloudflare account; its address goes in `RELAY` in `news.js` and in the CSP (exact host, no wildcard). The saved copy is the fallback
+- `js/tools/live.js`: follows one game (ESPN `summary?event=`), polled every 12 seconds; `whatsNew` decides what is worth saying. No AI
 - `scripts/headlines.mjs`: run by `.github/workflows/headlines.yml` every 30 minutes; force-pushes Bleacher Report headlines to the one-commit `headlines` branch, since that feed sends no CORS header
 - `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)

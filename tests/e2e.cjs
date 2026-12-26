@@ -86,6 +86,11 @@ function tone() {
   await context.route('https://talos-news.*.workers.dev/**', (route) => route.fulfill({ headers: { ...cors, 'content-type': 'text/xml' }, body: '<item><title>Live from the relay</title><pubDate>Sat, 26 Dec 2026 05:30:00 +0000</pubDate><link>https://bleacherreport.com/articles/3</link><category>NFL</category></item>' }));
   await context.route('https://site.api.espn.com/**', (route) => (route.request().url().includes('/news') ? route.fulfill({ headers: cors, json: espnNews }) : scoreboardUp && route.request().url().includes('202612')
     ? route.fulfill({ headers: cors, json: nfl }) : route.fulfill({ status: scoreboardUp ? 200 : 503, headers: cors, json: { events: [] } })));
+  const gameFeed = { scoringPlays: [], header: { competitions: [{ date: '2026-12-26T05:00Z', status: { period: 1, displayClock: '9:30', type: { state: 'in', name: 'STATUS_IN_PROGRESS', shortDetail: '9:30 - 1st' } },
+    competitors: [['home', 'Colts', 'Indianapolis', 'IND', '11'], ['away', 'Bengals', 'Cincinnati', 'CIN', '4']].map(([homeAway, name, location, abbreviation, id]) => ({ homeAway, score: '0', team: { id, name, location, abbreviation, displayName: `${location} ${name}` } })) }] } };
+  const liveGame = gameFeed.header.competitions[0];
+  const board = { events: [{ id: '77', date: '2026-12-26T05:00Z', shortName: 'CIN @ IND', status: { type: { state: 'in' } }, competitions: [{ competitors: liveGame.competitors }] }] };
+  await context.route(/site\.api\.espn\.com.*(summary\?event=77|nfl\/scoreboard$)/, (route) => route.fulfill({ headers: cors, json: route.request().url().includes('summary') ? gameFeed : board }));
   await context.clock.install({ time: new Date('2026-12-26T06:00:00Z') });
   const groq = [];
   await context.route('https://api.groq.com/**', (route) => {
@@ -356,6 +361,34 @@ function tone() {
     const asked = grok.length;
     await say('How did the Bengals do?');
     await lastIs('Bengals beat the Houston Texans 31-10');
+    assert.equal(grok.length, asked);
+    await state('idle');
+  }, 'interface');
+
+  await step('follows a live game, speaks up on a score, and stops at the final', async () => {
+    const asked = grok.length;
+    await state('idle');
+    await say('Follow the Bengals game');
+    await lastIs("Following it now. It's tied 0-0 with 9:30 left in the first quarter.");
+    await state('idle');
+    const spoken = fish.length;
+    liveGame.competitors[1].score = '7';
+    liveGame.status.displayClock = '8:02';
+    gameFeed.scoringPlays.push({ id: 'p1', team: { id: '4' }, scoringType: { displayName: 'Touchdown' }, text: "Ja'Marr Chase 20 Yd pass from Joe Burrow (Evan McPherson Kick)" });
+    await page.clock.runFor(14000);
+    await lastIs("Touchdown, Bengals. Ja'Marr Chase 20 yard pass from Joe Burrow. The Bengals lead the Colts 7-0 with 8:02 left in the first quarter.");
+    assert.match(await page.textContent('[data-region^=process]'), /CIN 7, IND 0/);
+    await state('idle');
+    assert.ok(fish.length > spoken);
+    await say("What's the score?");
+    await lastIs('The Bengals lead the Colts 7-0 with 8:02 left');
+    await state('idle');
+    liveGame.status = { period: 4, displayClock: '0:00', type: { state: 'post', completed: true, name: 'STATUS_FINAL', shortDetail: 'Final' } };
+    await page.clock.runFor(14000);
+    await lastIs('Final: the Bengals beat the Colts 7-0.');
+    await state('idle');
+    await say('Stop following the game');
+    await lastIs("I'm not following a game right now.");
     assert.equal(grok.length, asked);
     await state('idle');
   }, 'interface');

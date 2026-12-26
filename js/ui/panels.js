@@ -4,6 +4,7 @@ import { all, get } from '../storage/db.js';
 import { aboutMe, history } from '../storage/memory.js';
 import { activeModel } from '../ai/providers.js';
 import { activeAlarms } from '../tools/alarms.js';
+import { following } from '../tools/live.js';
 import { isReady } from '../net/endpoints.js';
 
 const span = (text, className = 'line') => {
@@ -89,6 +90,8 @@ export class Panels {
     const rows = activeAlarms().map((a) => ({
       label: a.label, value: countdown(a.due - now), progress: Math.min(100, ((now - a.created) / (a.due - a.created)) * 100),
     }));
+    const game = following();
+    if (game) rows.unshift({ label: game.label, value: game.state === 'live' ? game.detail : 'soon', progress: 0 });
     const today = new Date().toLocaleDateString('en-CA');
     for (const task of this.tasks) {
       rows.push({ label: task.title, value: task.due ? (task.due < today ? 'late' : task.due === today ? 'today' : task.due.slice(5)) : 'to do', progress: 0 });

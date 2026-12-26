@@ -7,6 +7,7 @@ import { route, claimsScore, isPast } from './verify.js';
 import { toolSchemas, runTool } from '../tools/index.js';
 import { scoreTool, fetchScores, describeGames, planScores } from '../tools/scores.js';
 import { planNews, fetchNews, describeNews } from '../tools/news.js';
+import { planLive, runLive, following } from '../tools/live.js';
 import { aboutMe, history, recentHistory, remember } from '../storage/memory.js';
 import { provider, activeModel } from './providers.js';
 import { isReady } from '../net/endpoints.js';
@@ -124,6 +125,17 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
       if (calls.some((c) => c.name === 'daily_briefing')) return { ...(await live(messages)), kind: 'live' };
     }
     return { reply, shown: true };
+  }
+
+  const livePlan = planLive(text, Boolean(following()));
+  if (livePlan) {
+    onActivity?.('web_search');
+    const reply = await runLive(livePlan, text, signal);
+    if (reply) {
+      show(reply);
+      await remember(text, reply, { kind: 'scores', verified: true });
+      return { reply, sources, latency };
+    }
   }
 
   const newsPlan = planNews(text);

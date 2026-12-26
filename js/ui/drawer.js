@@ -3,6 +3,7 @@ import { all, put, remove, wipe } from '../storage/db.js';
 import { aboutMe, setAboutMe, ABOUT_LIMIT } from '../storage/memory.js';
 import { clearSettings } from '../storage/settings.js';
 import { activeAlarms } from '../tools/alarms.js';
+import { following, unfollow } from '../tools/live.js';
 import { countdown } from './panels.js';
 
 const dialog = document.getElementById('drawer');
@@ -32,6 +33,8 @@ const views = {
   async tasks() {
     const tasks = (await all('tasks')).sort((a, b) => a.done - b.done || a.id - b.id);
     const list = make('ul', { className: 'items' });
+    const game = following();
+    if (game) list.append(make('li', {}, make('span', { textContent: `Following: ${game.label} (${game.detail})` }), button('Stop', async () => { await unfollow(); render(); })));
     for (const alarm of activeAlarms()) {
       list.append(make('li', {}, make('span', { textContent: `${alarm.label} (${countdown(alarm.due - Date.now())} left)` }), button('Cancel', () => remove('alarms', alarm.id))));
     }
@@ -59,6 +62,7 @@ const views = {
     const forget = button('Forget everything', async () => {
       if (!confirm('Erase all conversation, notes, tasks, timers and memory on this device?')) return;
       const keys = confirm('Remove your saved API keys and settings too? Cancel keeps them.');
+      await unfollow();
       await wipe();
       if (keys) clearSettings();
       onForget();
