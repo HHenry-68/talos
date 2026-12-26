@@ -20,7 +20,7 @@ export const cachedFeeds = () => get('feeds');
 // Real games from the scoreboard feed. Free, so it can run whenever the app opens.
 export async function refreshSports() {
   const [recent, next, top] = await Promise.all([fetchScores({ league: 'nfl', when: 'recent' }), fetchScores({ league: 'nfl', when: 'upcoming' }),
-    fetchNews({ leagues: ['nfl'] }, undefined, 1).catch(() => [])]);
+    fetchNews({ leagues: ['nfl'] }, undefined, { count: 1 }).catch(() => [])]);
   const row = ({ state, detail, date, away, home }) => (state === 'scheduled'
     ? { title: `${away.short} at ${home.short}`, detail: date.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }
     : { title: `${away.short} ${away.score}, ${home.short} ${home.score}`, detail: state === 'live' ? `Live: ${detail}` : `Final, ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` });

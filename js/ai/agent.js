@@ -90,7 +90,7 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
   async function news(plan) {
     onActivity?.('web_search');
     let stories = [];
-    try { stories = await fetchNews(plan, signal); } catch (error) { if (signal?.aborted) throw error; }
+    try { stories = await fetchNews(plan, signal, { live: true }); } catch (error) { if (signal?.aborted) throw error; }
     if (!stories.length) return live();
     for (const { url, title } of stories) sources.set(url, title);
     return { reply: describeNews(stories, plan), verified: true };

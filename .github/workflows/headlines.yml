@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/headlines.mjs', '.github/workflows/headlines.yml']
+    paths: ['scripts/headlines.mjs', 'js/tools/feed.js', '.github/workflows/headlines.yml']
 permissions:
   contents: write
 concurrency: headlines

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planNews, pickNews, describeNews } from '../js/tools/news.js';
-import { parseFeed } from '../scripts/headlines.mjs';
+import { planNews, pickNews, describeNews, bleacher } from '../js/tools/news.js';
+import { parseFeed } from '../js/tools/feed.js';
 
 const now = Date.parse('2026-12-26T20:00Z');
 
@@ -27,4 +27,17 @@ test('mixes outlets, drops repeats, credits each story', () => {
   ], { leagues: ['nfl'] }, now);
   assert.deepEqual(picked.map((p) => p.title.split(' ')[0]), ['David', 'Steelers']);
   assert.match(describeNews(picked, { label: 'NFL news' }, now), /- Bleacher Report, 1 hour ago: David.*\n- ESPN, 3 hours ago: Steelers rule out Freiermuth\./);
+});
+
+test('prefers the live relay and falls back to the saved copy', async (t) => {
+  const item = '<item><title>Live story</title><pubDate>' + new Date().toUTCString() + '</pubDate><link>https://bleacherreport.com/a</link><category>NFL</category></item>';
+  let relayUp = true;
+  t.mock.method(globalThis, 'fetch', async (url) => (String(url).startsWith('https://relay.test')
+    ? new Response(relayUp ? item : 'down', { status: relayUp ? 200 : 502 })
+    : Response.json({ stories: [{ title: 'Saved story', url: 'https://bleacherreport.com/b', at: Date.now(), leagues: ['nfl'] }] })));
+  const title = async (...args) => (await bleacher(undefined, ...args))[0].title;
+  assert.equal(await title(true, 'https://relay.test/'), 'Live story');
+  assert.equal(await title(false, 'https://relay.test/'), 'Saved story');
+  relayUp = false;
+  assert.equal(await title(true, 'https://relay.test/'), 'Saved story');
 });

@@ -1,7 +1,11 @@
-// Sports headlines from ESPN (read directly) and Bleacher Report (saved every 30 minutes by
-// .github/workflows/headlines.yml). The reply is built from the headlines themselves, not by the AI.
+// Sports headlines from ESPN (read directly) and Bleacher Report (live through relay/worker.js, or the
+// copy saved every 30 minutes by .github/workflows/headlines.yml). The reply is built from the headlines themselves, not by the AI.
 import { LEAGUES, FEED, NICKNAMES, LEAGUE_WORDS } from './scores.js';
+import { parseFeed } from './feed.js';
 
+// The relay's address, such as https://talos-news.example.workers.dev/. Also list it in the CSP in index.html.
+// Empty means no relay: use the saved copy.
+const RELAY = '';
 const BLEACHER = 'https://raw.githubusercontent.com/HHenry-68/talos/headlines/bleacher-report.json';
 const HOSTS = { ESPN: /^https:\/\/(www\.)?espn\.com\//, 'Bleacher Report': /^https:\/\/bleacherreport\.com\// };
 const HOUR = 36e5;
@@ -20,16 +24,23 @@ const usable = (now) => (s) => s.title && HOSTS[s.source].test(s.url) && s.at > 
 async function load(url, ms, signal) {
   const response = await fetch(url, { signal: AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]) });
   if (!response.ok) throw new Error(`news ${response.status}`);
-  return response.json();
+  return response;
 }
 
 async function espn(league, team, signal) {
   const id = team && TEAM_IDS[league]?.[team];
-  const { articles = [] } = await load(`${FEED}/${LEAGUES[league][1]}/news?limit=50${id ? `&team=${id}` : ''}`, 8000, signal);
+  const { articles = [] } = await (await load(`${FEED}/${LEAGUES[league][1]}/news?limit=50${id ? `&team=${id}` : ''}`, 8000, signal)).json();
   return articles.filter((a) => a.type !== 'Media' && !/\/(betting|fantasy)\//.test(a.links?.web?.href ?? ''))
     .map((a) => story('ESPN', { title: a.headline, summary: a.description, url: a.links?.web?.href, at: Date.parse(a.published), leagues: [league] }));
 }
-const bleacher = async (signal) => ((await load(BLEACHER, 5000, signal)).stories ?? []).map((s) => story('Bleacher Report', s));
+export async function bleacher(signal, live, relay = RELAY) {
+  let stories = [];
+  if (live && relay) {
+    try { stories = parseFeed(await (await load(relay, 4000, signal)).text()); } catch { signal?.throwIfAborted(); }
+  }
+  if (!stories.length) stories = (await (await load(BLEACHER, 5000, signal)).json()).stories ?? [];
+  return stories.map((s) => story('Bleacher Report', s));
+}
 
 // Two outlets often cover one story; four long words in common is a good sign of that.
 const words = (text) => new Set(text.toLowerCase().match(/[a-z]{4,}/g) ?? []);
@@ -60,8 +71,9 @@ export function pickNews(stories, { leagues, team }, now = Date.now(), count = 4
 }
 
 // Either outlet can be down without losing the other. Throws only if both fail.
-export async function fetchNews(plan, signal, count) {
-  const results = await Promise.allSettled([bleacher(signal), ...(plan.leagues ?? ['nfl', 'nba']).map((league) => espn(league, plan.team, signal))]);
+// live: worth a full feed download, because someone is waiting for the answer.
+export async function fetchNews(plan, signal, { count, live = false } = {}) {
+  const results = await Promise.allSettled([bleacher(signal, live), ...(plan.leagues ?? ['nfl', 'nba']).map((league) => espn(league, plan.team, signal))]);
   signal?.throwIfAborted();
   const loaded = results.filter((r) => r.status === 'fulfilled');
   if (!loaded.length) throw new Error('no news source answered');
