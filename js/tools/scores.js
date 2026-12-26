@@ -1,7 +1,7 @@
 // Scores and schedules from ESPN's public scoreboard feed (no key; unofficial, so it may change).
 // The sentence the user hears is written here from the data. The model never types a score.
-const FEED = 'https://site.api.espn.com/apis/site/v2/sports';
-const LEAGUES = {
+export const FEED = 'https://site.api.espn.com/apis/site/v2/sports';
+export const LEAGUES = {
   nfl: ['NFL', 'football/nfl'], 'college-football': ['college football', 'football/college-football'],
   nba: ['NBA', 'basketball/nba'], wnba: ['WNBA', 'basketball/wnba'], 'mens-college-basketball': ["men's college basketball", 'basketball/mens-college-basketball'],
   mlb: ['MLB', 'baseball/mlb'], nhl: ['NHL', 'hockey/nhl'], 'premier-league': ['Premier League', 'soccer/eng.1'], mls: ['MLS', 'soccer/usa.1'],
@@ -106,13 +106,13 @@ export function describeGames({ league, when, games }) {
   return `${lead}\n\n${games.map((game) => `- ${describeGame(game, the)}`).join('\n')}`;
 }
 
-const NICKNAMES = {
+export const NICKNAMES = {
   nfl: '49ers bears bengals bills broncos browns buccaneers chargers chiefs colts commanders cowboys dolphins eagles falcons jaguars lions packers patriots raiders rams ravens saints seahawks steelers texans titans vikings',
   nba: 'lakers celtics warriors knicks bulls cavaliers mavericks nuggets pistons rockets clippers grizzlies bucks timberwolves pelicans 76ers spurs raptors wizards',
   mlb: 'yankees dodgers mets cubs astros braves phillies padres orioles guardians mariners brewers',
   nhl: 'bruins penguins blackhawks oilers canucks canadiens flyers sabres predators',
 };
-const LEAGUE_WORDS = { nfl: /\bnfl\b/i, nba: /\bnba\b/i, wnba: /\bwnba\b/i, mlb: /\bmlb\b/i, nhl: /\bnhl\b/i, mls: /\bmls\b/i, 'premier-league': /\bpremier league\b/i };
+export const LEAGUE_WORDS = { nfl: /\bnfl\b/i, nba: /\bnba\b/i, wnba: /\bwnba\b/i, mlb: /\bmlb\b/i, nhl: /\bnhl\b/i, mls: /\bmls\b/i, 'premier-league': /\bpremier league\b/i };
 
 // Reads simple questions ("did the Bengals win?") without the AI. Returns null when unsure.
 export function planScores(text, now = new Date()) {

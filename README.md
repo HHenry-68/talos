@@ -76,6 +76,7 @@ Things to try:
 - **Groq's free plan is small:** as of December 2026, 10 requests a minute, 100 a day, and 8,000 tokens a minute for the default model. Web searches use a lot of that. Talos waits out short limits and tells you about long ones. Upgrading at console.groq.com raises them.
 - **Groq has no X (Twitter) search.**
 - **Scores come from ESPN's public scoreboard, never from the AI**, which can invent them. The feed is unofficial and could change or stop. Covered: NFL, college football, NBA, WNBA, men's college basketball, MLB, NHL, Premier League, MLS.
+- **Sports news** ("Any NBA news?", "What's the latest on the Bengals?") lists real headlines from ESPN and Bleacher Report. A scheduled GitHub job saves the Bleacher Report ones about every 30 minutes, so they can lag. GitHub pauses scheduled jobs in repositories with no activity for 60 days; turn it back on in the Actions tab under "Headlines".
 - **News, prices and similar questions need proof of a search.** If the AI service has no record of one, Talos says it couldn't confirm the answer. A searched answer can still be wrong, so check the linked sources when it matters.
 - **The win chance** is worked out from betting odds. It is not a prediction by Talos.
 - **Speed:** ordinary answers and simple scores start speaking within about a second or two on a good connection. News needs a real web search, so Talos says "Let me check" first and answers a few seconds later.

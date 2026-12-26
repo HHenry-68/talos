@@ -6,6 +6,7 @@ import { get, set } from '../storage/db.js';
 import { stripCitations } from '../voice/speech-text.js';
 import { provider, activeModel } from './providers.js';
 import { fetchScores } from '../tools/scores.js';
+import { fetchNews, ago } from '../tools/news.js';
 import { isReady } from '../net/endpoints.js';
 
 const string = { type: 'string' };
@@ -18,7 +19,8 @@ export const cachedFeeds = () => get('feeds');
 
 // Real games from the scoreboard feed. Free, so it can run whenever the app opens.
 export async function refreshSports() {
-  const [recent, next] = await Promise.all([fetchScores({ league: 'nfl', when: 'recent' }), fetchScores({ league: 'nfl', when: 'upcoming' })]);
+  const [recent, next, top] = await Promise.all([fetchScores({ league: 'nfl', when: 'recent' }), fetchScores({ league: 'nfl', when: 'upcoming' }),
+    fetchNews({ leagues: ['nfl'] }, undefined, 1).catch(() => [])]);
   const row = ({ state, detail, date, away, home }) => (state === 'scheduled'
     ? { title: `${away.short} at ${home.short}`, detail: date.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }
     : { title: `${away.short} ${away.score}, ${home.short} ${home.score}`, detail: state === 'live' ? `Live: ${detail}` : `Final, ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` });
@@ -27,7 +29,8 @@ export async function refreshSports() {
   const upcoming = next.games.find((g) => g.state === 'scheduled' && g.favorite);
   await set('sports', {
     at: Date.now(), games: games.map(row),
-    headline: recent.games.find((g) => g.state === 'final' && g.headline)?.headline ?? '',
+    headline: top[0]?.title ?? recent.games.find((g) => g.state === 'final' && g.headline)?.headline ?? '',
+    headlineFrom: top[0] ? `${top[0].source}, ${ago(top[0].at)}` : 'ESPN',
     prediction: upcoming && {
       label: `${upcoming[upcoming.favorite.side].short} to beat ${upcoming[upcoming.favorite.side === 'home' ? 'away' : 'home'].short}`,
       percent: upcoming.favorite.percent,

@@ -15,6 +15,8 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `js/ui/`: `ui-map`, `stage` (places overlays), `animation` (canvas), `chat`, `panels`, `settings-panel`, `drawer`
 - `js/ai/`: `providers` (Grok or Groq), `grok` (Responses API client and SSE, used for both), `agent` (tool loop), `prompt`, `feeds` (headline panels), `errors`
 - `js/ai/verify.js` decides which questions need a lookup; `js/ai/search.js` runs searches and checks the provider's record that one happened; `js/tools/scores.js` reads ESPN and words the result
+- `js/tools/news.js`: sports headlines from ESPN and Bleacher Report, listed without the AI
+- `scripts/headlines.mjs`: run by `.github/workflows/headlines.yml` every 30 minutes; force-pushes Bleacher Report headlines to the one-commit `headlines` branch, since that feed sends no CORS header
 - `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
 - `js/storage/`: `settings` (localStorage), `db` (IndexedDB), `memory` (history, about me)
@@ -29,7 +31,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - **No made-up facts:** the model never writes a score (`describeGame` does), and live questions are shown only after `verifiedSearch` returns `searched: true`. Links or citation marks in a reply are not proof. Groq searches use `/chat/completions` because it documents `executed_tools`; its contents for `browser_search` are undocumented, and a missing record means refusing.
 - ESPN: `site.api.espn.com`, unofficial, no key. `dates` accepts a day or month; ranges return 400. Its bot filter gives headless Chromium a 403, so don't test it live with Playwright; use curl data.
 - **Speed to first sound matters.** Speech is streamed as 24 kHz PCM and plays from its first chunk (`playClip`). Simple score questions skip the AI (`planScores`). Searches announce themselves with a stock phrase, and `Gate` in `search.js` releases text only after a search is on record.
-- **CORS:** all three APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these hosts and ESPN.
+- **CORS:** all three APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these hosts, ESPN and `raw.githubusercontent.com` (the `headlines` branch).
 
 ## Run and test
 - `npm start`, then http://localhost:8000 (add `?debug` for a state switcher)

@@ -1,0 +1,31 @@
+# Saves Bleacher Report headlines for Talos every 30 minutes, on the `headlines` branch.
+name: Headlines
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/headlines.mjs', '.github/workflows/headlines.yml']
+permissions:
+  contents: write
+concurrency: headlines
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir "$RUNNER_TEMP/out" && node scripts/headlines.mjs "$RUNNER_TEMP/out/bleacher-report.json"
+      # The branch always holds a single commit, so the repository doesn't grow.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git fetch -q --depth 1 origin headlines && git show FETCH_HEAD:bleacher-report.json | cmp -s - "$RUNNER_TEMP/out/bleacher-report.json"; then
+            echo "No new stories"; exit 0
+          fi
+          cd "$RUNNER_TEMP/out"
+          git init -q -b headlines
+          git add bleacher-report.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m 'Latest headlines'
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" headlines

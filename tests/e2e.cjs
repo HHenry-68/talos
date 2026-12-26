@@ -78,7 +78,11 @@ function tone() {
     game('2026-12-20T18:00Z', 'post', 'Final', ['Cincinnati Bengals', 'CIN', 31], ['Houston Texans', 'HOU', 10]),
   ] };
   let scoreboardUp = true;
-  await context.route('https://site.api.espn.com/**', (route) => (scoreboardUp && route.request().url().includes('202612')
+  const espnNews = { articles: [{ type: 'Story', headline: 'Steelers rule out TE Pat Freiermuth', description: 'Out Sunday.', published: '2026-12-26T04:00:00Z', links: { web: { href: 'https://www.espn.com/nfl/story/1' } } }] };
+  await context.route('https://raw.githubusercontent.com/**', (route) => route.fulfill({ headers: cors, json: { stories: [
+    { title: 'Packers-Bears Tackle to Be Reviewed <img src=x>', summary: 'S', url: 'https://bleacherreport.com/articles/2', at: Date.parse('2026-12-26T05:00:00Z'), leagues: ['nfl'] },
+    { title: 'Bad link', summary: '', url: 'https://evil.example/', at: Date.parse('2026-12-26T05:30:00Z'), leagues: ['nfl'] }] } }));
+  await context.route('https://site.api.espn.com/**', (route) => (route.request().url().includes('/news') ? route.fulfill({ headers: cors, json: espnNews }) : scoreboardUp && route.request().url().includes('202612')
     ? route.fulfill({ headers: cors, json: nfl }) : route.fulfill({ status: scoreboardUp ? 200 : 503, headers: cors, json: { events: [] } })));
   await context.clock.install({ time: new Date('2026-12-26T06:00:00Z') });
   const groq = [];
@@ -291,7 +295,7 @@ function tone() {
     assert.match(await text('sports2'), /Bengals at Colts/);
     assert.equal(await text('predictionValue'), '78%');
     assert.equal(await text('predictionLabel'), 'Bengals to beat Colts');
-    assert.equal(await text('insight'), 'Seahawks hold off Rams');
+    assert.match(await text('insight'), /^Packers-Bears Tackle/);
     script = [searched(JSON.stringify({ world: ['One', 'Two', 'Three'] }))];
     await page.click('[data-hotspot=worldPanel]');
     await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Three');
@@ -323,6 +327,17 @@ function tone() {
     await lastIs("hasn't been played yet");
     assert.doesNotMatch(await page.textContent('#log'), /28.17/);
     assert.ok(fish.every((f) => !/28.17/.test(f.body.text)), 'and is never spoken');
+    await state('idle');
+  }, 'interface');
+
+  await step('lists sports news from both outlets without the AI', async () => {
+    const asked = grok.length;
+    await say('Any NFL news?');
+    await lastIs('ESPN, 2 hours ago: Steelers rule out TE Pat Freiermuth');
+    assert.match(await last(), /Bleacher Report, 1 hour ago: Packers-Bears/);
+    assert.doesNotMatch(await last(), /Bad link/);
+    await page.waitForFunction(() => document.querySelectorAll('.msg:last-child .chips a').length === 2);
+    assert.equal(grok.length, asked);
     await state('idle');
   }, 'interface');
 

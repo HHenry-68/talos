@@ -133,7 +133,7 @@ export class Panels {
     }
     const waiting = sports ? '' : 'Loading…';
     el.insight.textContent = sports?.headline || waiting || 'No recent headline';
-    el.insight.title = sports?.headline ? `${sports.headline} (ESPN)` : '';
+    el.insight.title = sports?.headline ? `${sports.headline} (${sports.headlineFrom})` : '';
     el.predictionLabel.replaceChildren(span(sports?.prediction?.label ?? (waiting || 'No odds posted yet')));
     el.predictionLabel.title = 'Win chance implied by current betting odds, via ESPN';
     el.predictionValue.textContent = sports?.prediction ? `${sports.prediction.percent}%` : '--';

@@ -6,6 +6,7 @@ import { verifiedSearch } from './search.js';
 import { route, claimsScore } from './verify.js';
 import { toolSchemas, runTool } from '../tools/index.js';
 import { scoreTool, fetchScores, describeGames, planScores } from '../tools/scores.js';
+import { planNews, fetchNews, describeNews } from '../tools/news.js';
 import { aboutMe, history, recentHistory, remember } from '../storage/memory.js';
 import { provider, activeModel } from './providers.js';
 import { isReady } from '../net/endpoints.js';
@@ -85,6 +86,16 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
     return { reply: describeGames(data), verified: true };
   }
 
+  // Sports news comes straight from ESPN and Bleacher Report. If neither has anything, search the web.
+  async function news(plan) {
+    onActivity?.('web_search');
+    let stories = [];
+    try { stories = await fetchNews(plan, signal); } catch (error) { if (signal?.aborted) throw error; }
+    if (!stories.length) return live();
+    for (const { url, title } of stories) sources.set(url, title);
+    return { reply: describeNews(stories, plan), verified: true };
+  }
+
   async function open() {
     const messages = [...input];
     let reply = '';
@@ -112,7 +123,8 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
     return { reply, shown: true };
   }
 
-  let kind = route(text, (await history()).at(-1)?.kind);
+  const newsPlan = planNews(text);
+  let kind = newsPlan ? 'live' : route(text, (await history()).at(-1)?.kind);
   let result;
   if (kind === 'open') {
     try { result = await open(); } catch (error) {
@@ -121,6 +133,7 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
       kind = 'scores';
     }
   }
+  if (newsPlan) result = await news(newsPlan);
   if (!result) result = kind === 'scores' ? await scores() : await live();
   const { reply, verified = false, shown } = result;
   if (!reply.trim()) throw new ServiceError('interrupted');
