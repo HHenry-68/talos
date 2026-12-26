@@ -3,7 +3,7 @@
 import { streamResponse, ServiceError } from './grok.js';
 import { systemPrompt } from './prompt.js';
 import { verifiedSearch } from './search.js';
-import { route, claimsScore } from './verify.js';
+import { route, claimsScore, isPast } from './verify.js';
 import { toolSchemas, runTool } from '../tools/index.js';
 import { scoreTool, fetchScores, describeGames, planScores } from '../tools/scores.js';
 import { planNews, fetchNews, describeNews } from '../tools/news.js';
@@ -99,6 +99,7 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
   async function open() {
     const messages = [...input];
     let reply = '';
+    let doubtful = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       let roundText = '';
       const output = await call({
@@ -107,10 +108,12 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
         const joined = !roundText && reply ? `\n\n${delta}` : delta;
         roundText += delta;
         reply += joined;
-        // A score appearing in an unplanned answer gets looked up before it is shown.
-        if (claimsScore(reply)) throw new NeedsChecking();
-        show(joined);
+        // Nothing more is shown or spoken once a score turns up in an unplanned answer.
+        doubtful ||= claimsScore(reply);
+        if (!doubtful) show(joined);
       });
+      // Look it up instead: old games by search, the rest on the scoreboard. The full reply says which.
+      if (doubtful) throw new NeedsChecking(isPast(`${text} ${reply}`) ? 'live' : 'scores');
       const calls = output.filter((item) => item.type === 'function_call');
       if (!calls.length) break;
       messages.push(...provider().replay(output));
@@ -130,7 +133,7 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
     try { result = await open(); } catch (error) {
       if (!(error instanceof NeedsChecking)) throw error;
       onRestart?.();
-      kind = 'scores';
+      kind = error.message;
     }
   }
   if (newsPlan) result = await news(newsPlan);

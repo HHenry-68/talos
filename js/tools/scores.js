@@ -131,7 +131,7 @@ export function planScores(text, now = new Date()) {
   }
   if (/\b(today|tonight)\b/i.test(text)) return { ...plan, when: 'today' };
   if (/\btomorrow\b/i.test(text)) return null;
-  if (/\b(next|upcoming|when (do|does|is|are))\b/i.test(text)) return { ...plan, when: 'upcoming' };
-  if (/\b(scores?|won|win|beat|lost|lose|results?|latest|last)\b/i.test(text)) return { ...plan, when: 'recent' };
+  if (/\b(next|upcoming|what time|when (do|does|is|are))\b/i.test(text)) return { ...plan, when: 'upcoming' };
+  if (/\b(scores?|won|win|winning|beat|lost|lose|losing|results?|latest|last)\b|\bhow (did|are) .+ (do|doing)\b/i.test(text)) return { ...plan, when: 'recent' };
   return null;
 }

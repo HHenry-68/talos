@@ -184,6 +184,18 @@ function tone() {
     assert.ok(results.junk.error);
     assert.equal(results.brief.topics.length, 3);
     assert.ok(results.about.remembered);
+    const full = await page.evaluate(async () => {
+      const { runTool } = await import('./js/tools/index.js');
+      const { aboutMe, setAboutMe } = await import('./js/storage/memory.js');
+      const before = await aboutMe();
+      await setAboutMe('x'.repeat(3995));
+      const reply = await runTool('update_about_me', JSON.stringify({ fact: 'Likes tea.' }));
+      const kept = (await aboutMe()).length;
+      await setAboutMe(before);
+      return { reply, kept };
+    });
+    assert.match(full.reply.error, /Nothing was saved/);
+    assert.equal(full.kept, 3995);
   }, 'interface');
 
   await step('timers fire with an alert', async () => {
@@ -329,6 +341,22 @@ function tone() {
     await lastIs("hasn't been played yet");
     assert.doesNotMatch(await page.textContent('#log'), /28.17/);
     assert.ok(fish.every((f) => !/28.17/.test(f.body.text)), 'and is never spoken');
+    await state('idle');
+  }, 'interface');
+
+  await step('catches invented scores for any team, and checks old games by search', async () => {
+    script = [answer('Happy to help. The Lakers beat the Celtics 110-102.'), call('get_scores', { league: 'nfl', when: 'recent' })];
+    await say('Tell me a fun fact');
+    await lastIs('Seahawks beat');
+    script = [answer('Sure. New England won 34-28 in Super Bowl LI.'), searched('New England won Super Bowl LI, 34-28.')];
+    await say('Tell me a great comeback story');
+    await lastIs('New England won Super Bowl LI, 34-28.');
+    assert.doesNotMatch(await page.textContent('#log'), /110-102/);
+    await state('idle');
+    const asked = grok.length;
+    await say('How did the Bengals do?');
+    await lastIs('Bengals beat the Houston Texans 31-10');
+    assert.equal(grok.length, asked);
     await state('idle');
   }, 'interface');
 

@@ -7,7 +7,8 @@ const MAX_MESSAGES = 24;
 const TOKEN_BUDGET = 6000; // roughly four characters per token
 
 export const aboutMe = async () => (await get('about')) ?? '';
-export const setAboutMe = (text) => set('about', text.slice(0, 4000));
+export const ABOUT_LIMIT = 4000;
+export const setAboutMe = (text) => set('about', text.slice(0, ABOUT_LIMIT));
 export const history = async () => (await get('history')) ?? [];
 export const recentHistory = async () => trimHistory(dropUnverified(await history()), provider().historyTokens);
 

@@ -1,6 +1,6 @@
 // Local tools Grok can call. Arguments come from a model, so every handler validates them.
 import { all, put, set } from '../storage/db.js';
-import { aboutMe, setAboutMe } from '../storage/memory.js';
+import { aboutMe, setAboutMe, ABOUT_LIMIT } from '../storage/memory.js';
 import { settings } from '../storage/settings.js';
 import { addAlarm, activeAlarms } from './alarms.js';
 
@@ -86,7 +86,10 @@ const handlers = {
   async update_about_me({ fact }) {
     const line = text(fact, 'fact', 300);
     const about = await aboutMe();
-    if (!about.includes(line)) await setAboutMe(`${about}\n${line}`.trim());
+    if (about.includes(line)) return { remembered: line };
+    const next = `${about}\n${line}`.trim();
+    if (next.length > ABOUT_LIMIT) return { error: 'Nothing was saved: the "About me" note is full. Tell the user to tap the Memory panel and shorten it.' };
+    await setAboutMe(next);
     return { remembered: line };
   },
 };
