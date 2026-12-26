@@ -5,6 +5,7 @@ const DEFAULTS = {
   grokKey: '', grokModel: '', effort: 'low',
   fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
   voiceOn: true, wakeOn: false, topics: 'NFL, top world news, technology',
+  fantasyTeam: '', // link to the user's ESPN team page
 };
 
 let current = load();

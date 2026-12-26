@@ -3,6 +3,7 @@ import { settings, saveSettings, parseVoiceId } from '../storage/settings.js';
 import { grokFetch, errorFrom } from '../ai/grok.js';
 import { explain } from '../ai/errors.js';
 import { synthesize, playClip, explainFish } from '../voice/tts.js';
+import { testLink, parseTeamLink } from '../tools/fantasy.js';
 import { audioContext } from '../voice/audio.js';
 
 const dialog = document.getElementById('settings');
@@ -75,6 +76,11 @@ export function initSettings() {
     const known = data.some((m) => m.id === wanted || m.aliases?.includes(wanted));
     if (!known && data.length) throw fail(`Key works, but "${wanted}" isn't listed. Try ${data.filter((m) => (provider() === PROVIDERS.xai ? /^grok-\d/ : /gpt-oss/).test(m.id)).map((m) => m.id).slice(-3).join(', ')}.`);
     return `Connected to ${provider().name}.`;
+  });
+
+  document.getElementById('test-fantasy').onclick = () => test(document.getElementById('fantasy-result'), async () => {
+    if (!parseTeamLink(settings().fantasyTeam)) throw fail('That link needs a league and a team number. Copy it from your own "My Team" page.');
+    return testLink();
   });
 
   document.getElementById('test-fish').onclick = () => test(document.getElementById('fish-result'), async () => {

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Talos ESPN Fantasy Link",
+  "version": "1.0",
+  "description": "Lets Talos read your ESPN fantasy football team and make the lineup moves and pickups you confirm.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqQ48F+jy6L0gTLWz8NqruQ/jcBsPkx2rTmGV/55jYP87dU41hKGGdi0u+0yhpA1RX9uRdBgc9MLdtsTCaENIDrnq3l6ssgRAmxupnHL7eQniKni6TAjJ23M5mZhJ10H9KgpwLHemHK8KCBGVv5Zm3+h7azRQl5uD7hc9Onm7QlymMUI0yEisNDPQJx5vo2po9+Q5AdU0mE5elnJMxzZkAMpLmHRFVyBv0rJcvfjIwTcO6HKOnmAnKHe5WUVQ3URhIp33rXI/tdW3jzDHIH39rzaDcBhc/wATlnbQBUXo1RcQfi97KgsFdATokERdrMY+0R1IEsYo/xHlVGdFlqh4TwIDAQAB",
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["https://lm-api-reads.fantasy.espn.com/*", "https://lm-api-writes.fantasy.espn.com/*"],
+  "externally_connectable": { "matches": ["https://hhenry-68.github.io/talos/*"] }
+}

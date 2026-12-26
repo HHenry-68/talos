@@ -8,6 +8,7 @@ import { toolSchemas, runTool } from '../tools/index.js';
 import { scoreTool, fetchScores, describeGames, planScores } from '../tools/scores.js';
 import { planNews, fetchNews, describeNews } from '../tools/news.js';
 import { planLive, runLive, following } from '../tools/live.js';
+import { planFantasy, runFantasy, forgetMove, pending, connected } from '../tools/fantasy.js';
 import { aboutMe, history, recentHistory, remember } from '../storage/memory.js';
 import { provider, activeModel } from './providers.js';
 import { isReady } from '../net/endpoints.js';
@@ -125,6 +126,17 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
       if (calls.some((c) => c.name === 'daily_briefing')) return { ...(await live(messages)), kind: 'live' };
     }
     return { reply, shown: true };
+  }
+
+  // Fantasy moves are planned and worded in fantasy.js. The model can't make one.
+  const fantasyPlan = planFantasy(text, { pending: pending(), connected: connected() });
+  if (fantasyPlan) onActivity?.('web_search');
+  else forgetMove();
+  const fantasyReply = fantasyPlan && await runFantasy(fantasyPlan);
+  if (fantasyReply) {
+    show(fantasyReply);
+    await remember(text, fantasyReply, { kind: 'open', verified: true });
+    return { reply: fantasyReply, sources, latency };
   }
 
   const livePlan = planLive(text, Boolean(following()));

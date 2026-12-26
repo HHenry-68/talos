@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",
+    "pack": "rm -f talos-espn.zip && mkdir -p test-output && rm -rf test-output/talos-espn && cp -r extension test-output/talos-espn && cd test-output && zip -0 -X -r ../talos-espn.zip talos-espn",
     "test": "node --test tests/*.test.js",
-    "test:e2e": "node tests/e2e.cjs chat & node tests/e2e.cjs interface; b=$?; wait $! && exit $b"
+    "test:e2e": "node tests/e2e.cjs chat & a=$!; node tests/extension.cjs & c=$!; node tests/e2e.cjs interface; b=$?; wait $a && wait $c && exit $b"
   }
 }

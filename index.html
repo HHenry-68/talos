@@ -74,6 +74,17 @@
       <button type="button" id="test-fish">Test voice</button> <output id="fish-result"></output>
     </fieldset>
     <fieldset>
+      <legend>ESPN Fantasy (optional)</legend>
+      <ol class="hint">
+        <li><a href="talos-espn.zip" download>Download the ESPN add-on</a>. Open it in Files and copy the <b>talos-espn</b> folder into My files.</li>
+        <li>In a new tab, go to <b>chrome://extensions</b>. Turn on <b>Developer mode</b>, choose <b>Load unpacked</b>, and pick that folder.</li>
+        <li>Sign in at <a href="https://fantasy.espn.com/football/" target="_blank" rel="noopener">fantasy.espn.com</a>, open <b>My Team</b>, and copy its link here.</li>
+      </ol>
+      <label>My Team link<input name="fantasyTeam" type="text" spellcheck="false" autocomplete="off" placeholder="https://fantasy.espn.com/football/team?leagueId=…&amp;teamId=…"></label>
+      <p class="hint">The add-on uses your ESPN sign-in in this browser. Talos never sees it, and asks before every move.</p>
+      <button type="button" id="test-fantasy">Test connection</button> <output id="fantasy-result"></output>
+    </fieldset>
+    <fieldset>
       <legend>Preferences</legend>
       <label class="check"><input name="voiceOn" type="checkbox"> Speak replies aloud</label>
       <label class="check"><input name="wakeOn" type="checkbox"> "Hey Talos" hands-free mode</label>

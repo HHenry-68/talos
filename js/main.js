@@ -15,6 +15,7 @@ import { Speaker } from './voice/tts.js';
 import { Mic } from './voice/mic.js';
 import { SentenceSplitter } from './voice/speech-text.js';
 import { audioContext, chime } from './voice/audio.js';
+import { watchTeam, forgetMove } from './tools/fantasy.js';
 import { startLive } from './tools/live.js';
 import { startAlarms, notify } from './tools/alarms.js';
 
@@ -76,7 +77,7 @@ async function send(text) {
   text = text.trim();
   if (!text) return;
   halt();
-  if (/^(stop|cancel|never ?mind|be quiet|shut up)[.!]?$/i.test(text)) return setState('idle');
+  if (/^(stop|cancel|never ?mind|be quiet|shut up)[.!]?$/i.test(text)) { forgetMove(); return setState('idle'); }
   if (!(await isReady('grok'))) {
     toast(explain({ kind: 'nokey' }));
     prompt.value = text; // keep what they typed
@@ -250,6 +251,7 @@ function sayUpdates() {
 }
 startLive((lines) => { waiting.push(...lines); sayUpdates(); });
 setInterval(sayUpdates, 1000);
+watchTeam((lines) => { waiting.push(...lines); sayUpdates(); });
 
 refreshSports().catch(() => {}); // free, and keeps old scores from lingering
 setInterval(() => { if (!document.hidden && navigator.onLine) refreshSports().catch(() => {}); }, 5 * 60_000);
