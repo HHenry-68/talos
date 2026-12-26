@@ -4,7 +4,6 @@ const DEFAULTS = {
   grokKey: '', grokModel: 'grok-4.7', effort: 'low',
   fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
   voiceOn: true, wakeOn: false, topics: 'NFL, top world news, technology',
-  proxyUrl: '', proxyToken: '',
 };
 
 let current = load();

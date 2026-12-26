@@ -1,5 +1,5 @@
 // Offline app shell. Serves the saved copy at once and refreshes it in the background.
-// Requests to other origins and to a local proxy (/api/) are never touched or stored.
+// Requests to other origins are never touched or stored.
 const CACHE = 'talos-v1';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'assets/interface.webp',
@@ -21,7 +21,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return;
+  if (request.method !== 'GET' || url.origin !== location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const key = request.mode === 'navigate' ? './' : request;

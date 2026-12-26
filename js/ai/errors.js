@@ -7,7 +7,7 @@ const LINES = {
   model: 'Grok does not recognize that model name. Check it in Settings.',
   request: 'Grok would not accept that request.',
   offline: 'We appear to be offline. Tasks, notes and timers still work.',
-  unreachable: 'I could not reach Grok from this browser. See Connection in Settings.',
+  unreachable: 'I could not reach Grok. A network filter or extension may be blocking api.x.ai.',
   interrupted: 'The connection dropped mid-thought. Ask me again.',
   server: 'Grok is having trouble at the moment. Try again shortly.',
 };

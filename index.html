@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.fish.audio; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#050200">
 <meta name="description" content="Talos, a personal voice and text assistant.">
@@ -78,7 +78,6 @@
       <p class="hint">Chrome's speech recognition sends microphone audio to Google. Hands-free mode keeps the microphone open while Talos is on screen.</p>
       <label>Daily briefing topics<input name="topics" type="text" placeholder="NFL, technology, local weather"></label>
     </fieldset>
-    <div id="proxy-slot"></div>
     <div class="actions"><button type="button" class="quiet" id="settings-cancel">Cancel</button><button type="submit" value="save" class="primary">Save</button></div>
   </form>
 </dialog>

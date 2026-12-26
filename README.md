@@ -79,6 +79,13 @@ Things to try:
 
 Every overlay position is in `js/ui/ui-map.js`, in percentages of the photo. Open the app with `?debug` to switch animation states without keys.
 
+## Troubleshooting
+
+- **"I could not reach Grok"** while online: a school or work network, or an extension, is probably blocking `api.x.ai`. The same goes for Fish Audio and `api.fish.audio`.
+- **No voice, only Chrome's:** open Settings and press **Test voice**; it says what Fish Audio objected to.
+- **Mic blocked:** click the icon left of the address bar and allow the microphone.
+- No proxy or server is needed. Both services accept requests straight from the browser.
+
 ## Test
 
 ```bash
