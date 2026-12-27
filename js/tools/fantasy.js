@@ -1,9 +1,11 @@
 // ESPN fantasy football: reads the user's team and makes the moves they confirm. The AI is never involved.
-// Requests go through the add-on in /extension, which uses the ESPN sign-in already in Chrome.
+// Requests go through the add-on in /extension, which uses the ESPN sign-in already in Chrome, or through the
+// owner's own Cloudflare Worker (relay/fantasy.js) when a relay password is saved.
 import { settings } from '../storage/settings.js';
 import { get, set } from '../storage/db.js';
 
 export const ADD_ON = 'ionefghffhpfikhphdopbgfnmdcgjabd'; // fixed by "key" in extension/manifest.json
+export const RELAY = 'https://talos-fantasy.henrymarkhamlin.workers.dev/';
 const SLOTS = { 0: 'quarterback', 2: 'running back', 3: 'running back or receiver', 4: 'receiver', 5: 'receiver or tight end', 6: 'tight end', 7: 'offensive player', 16: 'defense', 17: 'kicker', 20: 'bench', 21: 'injured reserve', 23: 'flex' };
 const BENCH = 20;
 const RESERVE = 21;
@@ -19,6 +21,9 @@ const PROBLEMS = {
   signin: 'ESPN won\'t show me your league. Go to fantasy.espn.com in this browser, make sure you\'re signed in, then ask me again.',
   league: 'ESPN can\'t find that league. Check your team link in Settings.',
   team: 'I can\'t find your team in that league. In Settings, paste the link from your own "My Team" page.',
+  password: 'The fantasy relay didn\'t accept the password. The one in Settings must match PASSWORD in Cloudflare.',
+  relay: 'I can\'t reach your fantasy relay. Check that it\'s deployed in Cloudflare with the name talos-fantasy.',
+  expired: 'ESPN didn\'t accept the sign-in saved in your relay. It has probably expired, so copy ESPN_S2 and SWID into Cloudflare again.',
   down: 'ESPN Fantasy isn\'t answering right now. Try again in a minute.',
 };
 const problem = (name) => new FantasyError(PROBLEMS[name]);
@@ -32,7 +37,20 @@ export function parseTeamLink(link) {
 const account = () => parseTeamLink(settings().fantasyTeam);
 const seasonOf = (now = new Date()) => (now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear());
 
+async function viaRelay(message) {
+  let response;
+  try {
+    response = await fetch(RELAY, { method: 'POST', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(20000),
+      headers: { Authorization: `Bearer ${settings().fantasyPassword}`, 'Content-Type': 'application/json' }, body: JSON.stringify(message) });
+  } catch { throw problem('relay'); }
+  if (response.status === 403) throw problem('password');
+  const reply = await response.json().catch(() => null);
+  if (response.ok && reply) return reply;
+  throw reply?.error ? new FantasyError(`Your fantasy relay has a problem: ${String(reply.error).slice(0, 120)}.`) : problem('relay');
+}
+
 export async function send(message) {
+  if (settings().fantasyPassword) return viaRelay(message);
   const runtime = globalThis.chrome?.runtime;
   if (!runtime?.sendMessage) throw problem('addon');
   const reply = await new Promise((resolve, reject) => {
@@ -47,7 +65,7 @@ export async function send(message) {
 async function read(message) {
   const reply = await send(message);
   if (reply.ok && reply.data) return reply.data;
-  throw problem(reply.status === 401 || reply.status === 403 ? 'signin' : reply.status === 404 ? 'league' : 'down');
+  throw problem(reply.status === 401 || reply.status === 403 ? (settings().fantasyPassword ? 'expired' : 'signin') : reply.status === 404 ? 'league' : 'down');
 }
 
 // ---------- Reading the team

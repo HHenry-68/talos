@@ -102,6 +102,35 @@ test('answers from ESPN numbers', async () => {
   assert.match(await say('Best free agent running backs'), /- Tony Pollard, 22\.0 \(on waivers\)/);
 });
 
+test('the relay needs the password, sticks to one team, and only makes known moves', async () => {
+  const { default: relay } = await import('../relay/fantasy.js');
+  const env = { PASSWORD: 'p'.repeat(40), ESPN_S2: 's'.repeat(120), SWID: '11111111-2222-3333-4444-555555555555', TEAM_LINK: 'https://fantasy.espn.com/football/team?leagueId=77&teamId=3' };
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => { sent.push({ url, ...options }); return Response.json({}); };
+  try {
+    const ask = async (message, password = env.PASSWORD, vars = env) => {
+      const response = await relay.fetch(new Request('https://relay.test/', { method: 'POST', headers: { Authorization: `Bearer ${password}` }, body: JSON.stringify(message) }), vars);
+      return response.status;
+    };
+    const move = { op: 'move', season: 2026, league: 77, team: 3, member: 'someone else', period: 16, type: 'ROSTER', items: [{ playerId: 5, from: 20, to: 2 }] };
+    assert.equal(await ask(move, 'wrong'), 403);
+    assert.equal(await ask(move, '', { ...env, PASSWORD: '' }), 500);
+    assert.equal(await ask({ ...move, league: 78 }), 400);
+    assert.equal(await ask({ ...move, team: 4 }), 400);
+    assert.equal(await ask({ ...move, type: 'TRADE' }), 400);
+    assert.equal(await ask({ ...move, op: 'trade' }), 400);
+    assert.equal(await ask(move, env.PASSWORD, { ...env, ESPN_S2: 'short' }), 500);
+    assert.equal(sent.length, 0);
+    assert.equal(await ask(move), 200);
+    assert.equal(sent[0].url, 'https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons/2026/segments/0/leagues/77/transactions/');
+    assert.equal(sent[0].headers.Cookie, `espn_s2=${env.ESPN_S2}; SWID={${env.SWID}}`);
+    assert.equal(JSON.parse(sent[0].body).memberId, `{${env.SWID}}`);
+    assert.equal(await ask({ op: 'players', season: 2026, league: 77, period: 16, name: 'José' }), 200);
+    assert.match(sent[1].headers['X-Fantasy-Filter'], /Jos\\u00e9/);
+  } finally { globalThis.fetch = real; }
+});
+
 test('the add-on keeps its fixed ID and matches the download', () => {
   const manifest = readFileSync('extension/manifest.json');
   const hash = createHash('sha256').update(Buffer.from(JSON.parse(manifest).key, 'base64')).digest('hex').slice(0, 32);

@@ -19,6 +19,7 @@ export function openSettings() {
     else input.value = current[name];
   }
   showProvider();
+  field('fantasyPassword').type = 'password';
   for (const output of form.querySelectorAll('output')) output.textContent = '';
   if (!dialog.open) dialog.showModal();
 }
@@ -77,6 +78,22 @@ export function initSettings() {
     if (!known && data.length) throw fail(`Key works, but "${wanted}" isn't listed. Try ${data.filter((m) => (provider() === PROVIDERS.xai ? /^grok-\d/ : /gpt-oss/).test(m.id)).map((m) => m.id).slice(-3).join(', ')}.`);
     return `Connected to ${provider().name}.`;
   });
+
+  document.getElementById('make-password').onclick = async () => {
+    const password = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const input = field('fantasyPassword');
+    input.value = password;
+    const output = document.getElementById('fantasy-result');
+    output.className = '';
+    try {
+      await navigator.clipboard.writeText(password);
+      output.textContent = 'Password made and copied. Paste it into Cloudflare as PASSWORD, then press Save here.';
+    } catch {
+      input.type = 'text';
+      input.select();
+      output.textContent = 'Password made. Copy it from the box into Cloudflare as PASSWORD, then press Save here.';
+    }
+  };
 
   document.getElementById('test-fantasy').onclick = () => test(document.getElementById('fantasy-result'), async () => {
     if (!parseTeamLink(settings().fantasyTeam)) throw fail('That link needs a league and a team number. Copy it from your own "My Team" page.');

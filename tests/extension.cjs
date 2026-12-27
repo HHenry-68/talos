@@ -18,6 +18,13 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${temp}/k`, '-out', `${temp}/c`, '-days', '2', '-subj', '/CN=test'], { stdio: 'ignore' });
     const league = data.league();
     const seen = [];
+    const { default: relay } = await import('../relay/fantasy.js');
+    const vars = { PASSWORD: 'p'.repeat(40), ESPN_S2: 's'.repeat(120), SWID: '{11111111-2222-3333-4444-555555555555}', TEAM_LINK: '?leagueId=77&teamId=3' };
+    // What the relay sees when it calls ESPN.
+    globalThis.fetch = async (url, options = {}) => {
+      if (options.method === 'POST') for (const item of JSON.parse(options.body).items) league.teams[1].roster.entries.find((e) => e.playerId === item.playerId).lineupSlotId = item.toLineupSlotId;
+      return Response.json(url.includes('proTeamSchedules') ? data.schedule(Date.now() + 3600_000) : league);
+    };
     server = https.createServer({ key: fs.readFileSync(`${temp}/k`), cert: fs.readFileSync(`${temp}/c`) }, (request, response) => {
       const url = new URL(request.url, `https://${request.headers.host}`);
       const json = (value, status = 200) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
@@ -31,6 +38,15 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
             return json({});
           }
           json(url.searchParams.get('view') === 'proTeamSchedules_wl' ? data.schedule(Date.now() + 3600_000) : league);
+        });
+        return;
+      }
+      if (url.hostname === 'talos-fantasy.henrymarkhamlin.workers.dev') {
+        let body = '';
+        request.on('data', (chunk) => { body += chunk; }).on('end', async () => {
+          const reply = await relay.fetch(new Request(url, { method: request.method, headers: { authorization: request.headers.authorization ?? '' }, ...(body && { body }) }), vars);
+          response.writeHead(reply.status, Object.fromEntries(reply.headers));
+          response.end(await reply.text());
         });
         return;
       }
@@ -77,6 +93,24 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await stranger.goto('https://other.example/talos/README.md');
     assert.equal(await stranger.evaluate(() => typeof globalThis.chrome?.runtime?.sendMessage), 'undefined');
     console.log('ok - refuses anything else, and other sites cannot reach it');
+
+    const usePassword = async (password) => {
+      const other = await context.newPage();
+      await other.addInitScript((p) => localStorage.setItem('talos.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('talos.settings')), fantasyPassword: p })), password);
+      await other.goto('https://hhenry-68.github.io/talos/');
+      return async (text, expected) => {
+        await other.fill('#prompt', text);
+        await other.press('#prompt', 'Enter');
+        await other.waitForFunction((t) => [...document.querySelectorAll('#log .assistant')].at(-1)?.textContent.includes(t), expected, { timeout: 15000 });
+      };
+    };
+    const calls = seen.length;
+    await (await usePassword('wrong'))("How's my matchup?", "didn't accept the password");
+    const ask2 = await usePassword(vars.PASSWORD);
+    await ask2('Start Mike Evans over Tee Higgins', 'Say yes');
+    await ask2('Yes', 'ESPN shows the change');
+    assert.equal(seen.length, calls); // the add-on wasn't used
+    console.log('ok - makes a confirmed move through the relay');
     console.log('all passed');
   } finally {
     await context?.close();
