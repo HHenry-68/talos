@@ -74,7 +74,21 @@ function stopAll() {
   setState('idle');
 }
 
+// A short instant reply: shown, and spoken once the microphone is out of the way.
+let latest = 0;
+async function acknowledge(line) {
+  toast(settings().voiceOn ? line : `${line} (Voice replies are off. The speaker button turns them on.)`, { ms: 4000 });
+  if (!settings().voiceOn) return;
+  const mine = ++latest;
+  await mic.closed();
+  if (mine !== latest || turn || speaker.busy || stage.dataset.state !== 'idle') return;
+  speaker.begin();
+  speaker.say(line, { stock: true, lead: 0.25 });
+  speaker.finish();
+}
+
 async function send(text) {
+  latest++;
   text = text.trim();
   if (!text) return;
   halt();
@@ -84,12 +98,7 @@ async function send(text) {
     const any = desk.showing().length > 0;
     desk[command]();
     setState('idle');
-    if (settings().voiceOn) {
-      speaker.begin();
-      speaker.say(!any ? 'Nothing is open.' : command === 'tidy' ? 'All tidy.' : 'All clear.', { stock: true });
-      speaker.finish();
-    }
-    return;
+    return acknowledge(!any ? 'There are no windows open.' : command === 'tidy' ? 'Done. Everything is tidy.' : 'Done. The screen is clear.');
   }
   if (!(await isReady('grok'))) {
     toast(explain({ kind: 'nokey' }));

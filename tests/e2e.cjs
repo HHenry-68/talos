@@ -476,8 +476,22 @@ function tone() {
     const pair = [await box(one), await box(win('Sports'))].sort((p, q) => p.x - q.x);
     assert.ok(pair[0].x + pair[0].width <= pair[1].x, 'tidied by request');
     assert.equal(grok.length, asked, 'window commands skip the AI');
-    assert.ok(fish.some((f) => f.body.text === 'All tidy.'));
+    await state('speaking');
+    assert.ok(fish.some((f) => f.body.text === 'Done. Everything is tidy.'));
     await state('idle');
+    // By voice: the reply waits for the microphone to close, then plays in full.
+    for (let i = 0; i < 2; i++) { // fresh, then from the saved copy
+      await page.click('[data-hotspot=core]');
+      await state('listening');
+      await page.evaluate(() => { const mic = window.recognizers.filter((r) => r.live).at(-1); mic.stop = () => { mic.live = false; setTimeout(() => mic.onend(), 400); }; mic.hear('tidy up', true); });
+      await page.waitForTimeout(200);
+      assert.equal(await page.getAttribute('#stage', 'data-state'), 'idle', 'quiet until the microphone closes');
+      await state('speaking');
+      await page.waitForTimeout(600);
+      assert.equal(await page.getAttribute('#stage', 'data-state'), 'speaking', 'not cut off');
+      await state('idle');
+    }
+    assert.match(await page.textContent('#toasts'), /Everything is tidy/);
     await one.locator('[aria-label=Close]').click();
     await page.waitForTimeout(350);
     assert.equal(await one.count(), 0);

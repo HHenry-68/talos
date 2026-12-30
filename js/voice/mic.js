@@ -48,7 +48,7 @@ export class Mic {
       this.onInterim?.(`${final}${interim}`.trim());
       // Chrome can take a while to close the session; the final words are enough to go on.
       if (!hold && final.trim() && !interim && !sent && !session.cancelled) {
-        sent = true;
+        sent = session.finished = true;
         this.stopMeter();
         this.onFinal?.(final.trim());
         session.stop();
@@ -72,6 +72,11 @@ export class Mic {
     this.startMeter(session);
   }
 
+  // Resolves once push-to-talk has let go of the microphone. Sound played before that can be swallowed.
+  async closed() {
+    for (let i = 0; this.active && i < 30; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
   release() { this.active?.stop(); }
   cancel() {
     if (!this.active) return;
@@ -82,7 +87,8 @@ export class Mic {
   async startMeter(session) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      if (this.active !== session) return stream.getTracks().forEach((t) => t.stop());
+      // Too late to matter, and starting now would cut off the reply.
+      if (this.active !== session || session.finished) return stream.getTracks().forEach((t) => t.stop());
       const analyser = makeAnalyser();
       const source = audioContext().createMediaStreamSource(stream);
       source.connect(analyser);

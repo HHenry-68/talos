@@ -75,7 +75,7 @@ export async function synthesize(text, signal, onDone) {
 }
 
 // Schedules chunks back to back. Resolves when the last one has been heard.
-export async function playClip(clip, output, signal, onStart, onNode) {
+export async function playClip(clip, output, signal, onStart, onNode, lead = 0.06) {
   const ctx = audioContext();
   let at = 0;
   let ended = Promise.resolve();
@@ -87,7 +87,7 @@ export async function playClip(clip, output, signal, onStart, onNode) {
     const node = ctx.createBufferSource();
     node.buffer = buffer;
     node.connect(output);
-    if (at < ctx.currentTime) at = ctx.currentTime + 0.06; // a small cushion at the start or after a gap
+    if (at < ctx.currentTime) at = ctx.currentTime + (i ? 0.06 : lead); // a small cushion at the start or after a gap
     node.start(at);
     at += buffer.duration;
     ended = new Promise((resolve) => { node.onended = resolve; signal?.addEventListener('abort', resolve, { once: true }); });
@@ -102,7 +102,8 @@ async function stockClip(text, signal) {
   const { fishVoice, fishModel } = settings();
   const key = `speech:${fishModel}:${fishVoice}:${text}`;
   const saved = await get(key).catch(() => null);
-  if (!saved) return synthesize(text, signal, (clip) => { new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {}); });
+  const audible = (clip) => clip.chunks.some((chunk) => chunk.some((v) => Math.abs(v) > 0.01)); // never keep a silent one
+  if (!saved) return synthesize(text, signal, (clip) => { if (!audible(clip)) return; new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {}); });
   const clip = new Clip();
   clip.add(new Uint8Array(saved));
   clip.end();
@@ -137,10 +138,10 @@ export class Speaker {
     this.open = true;
   }
 
-  // stock: a fixed phrase worth keeping on this device.
-  say(text, { stock = false } = {}) {
+  // stock: a fixed phrase worth keeping on this device. lead: seconds of quiet before it.
+  say(text, { stock = false, lead } = {}) {
     if (!this.open) return;
-    this.queue.push({ text, stock });
+    this.queue.push({ text, stock, lead });
     this.prefetch();
     if (!this.running) this.run(this.controller);
   }
@@ -196,7 +197,7 @@ export class Speaker {
       if (signal.aborted) return;
       this.queue.shift();
       this.prefetch();
-      if (clip) await this.play(clip, signal);
+      if (clip) await this.play(clip, signal, item.lead);
       else await this.speakLocally(item.text, signal);
     }
     if (signal.aborted) return;
@@ -205,7 +206,7 @@ export class Speaker {
     else this.onIdle?.();
   }
 
-  play(clip, signal) {
+  play(clip, signal, lead) {
     if (!this.analyser) {
       this.analyser = makeAnalyser();
       this.analyser.connect(audioContext().destination);
@@ -214,7 +215,7 @@ export class Speaker {
     return playClip(clip, this.analyser, signal, () => this.onStart?.(this.meter), (node) => {
       this.nodes.add(node);
       node.addEventListener('ended', () => this.nodes.delete(node));
-    });
+    }, lead);
   }
 
   speakLocally(text, signal) {
