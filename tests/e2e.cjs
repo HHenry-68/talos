@@ -58,7 +58,9 @@ function tone() {
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  const grok = [], fish = [];
+  const grok = [], fish = [], stock = []; // stock: fixed phrases, recorded ahead of time
+  const STOCK = /^(Done\. |There are no windows|Let me check|Looking that up|One moment)/;
+  let fishDelay = 0;
   let script = [], fishStatus = 200;
   await context.route('https://api.x.ai/**', (route) => {
     const request = route.request();
@@ -102,11 +104,13 @@ function tone() {
     if (typeof next === 'object') return route.fulfill({ status: next.status, headers: cors, json: { error: { message: next.error } } });
     route.fulfill({ headers: { ...cors, 'content-type': 'text/event-stream' }, body: next });
   });
-  await context.route('https://api.fish.audio/**', (route) => {
+  await context.route('https://api.fish.audio/**', async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    fish.push({ headers: request.headers(), body: request.postDataJSON() });
+    const body = request.postDataJSON();
+    (STOCK.test(body.text) ? stock : fish).push({ headers: request.headers(), body, at: Date.now() });
     if (fishStatus !== 200) return route.fulfill({ status: fishStatus, headers: cors, json: { status: fishStatus, message: 'Invalid Token' } });
+    if (fishDelay) await new Promise((resolve) => { setTimeout(resolve, fishDelay); });
     route.fulfill({ headers: { ...cors, 'content-type': 'audio/pcm' }, body: tone() });
   });
   const state = (want) => page.waitForFunction((s) => document.getElementById('stage').dataset.state === s, want, { timeout: 12000 });
@@ -146,9 +150,10 @@ function tone() {
     assert.equal(body.store, false);
     assert.match(body.input[0].content, /^You are Talos/);
     assert.deepEqual(body.tools, [{ type: 'web_search' }, { type: 'x_search' }]);
-    assert.equal(fish[0].body.text, 'Let me check.', 'speaks before the search is back');
+    assert.equal(stock[0].body.text, 'Let me check.');
+    assert.ok(stock[0].at <= fish[0].at, 'speaks before the search is back');
     assert.equal(fish[0].body.format, 'pcm');
-    assert.equal(fish[1].body.text, 'The council approved the plan on Sunday.');
+    assert.equal(fish[0].body.text, 'The council approved the plan on Sunday.');
     assert.equal(fish[0].body.reference_id, '933563129e564b19a115bedd57b7406a');
     assert.equal(fish[0].headers.model, 's3-pro-free');
     assert.ok(fish.every((f) => !/http|\*/.test(f.body.text)));
@@ -477,7 +482,7 @@ function tone() {
     assert.ok(pair[0].x + pair[0].width <= pair[1].x, 'tidied by request');
     assert.equal(grok.length, asked, 'window commands skip the AI');
     await state('speaking');
-    assert.ok(fish.some((f) => f.body.text === 'Done. Everything is tidy.'));
+    assert.ok(stock.some((f) => f.body.text === 'Done. Everything is tidy.'));
     await state('idle');
     // By voice: the reply waits for the microphone to close, then plays in full.
     for (let i = 0; i < 2; i++) { // fresh, then from the saved copy
@@ -492,6 +497,31 @@ function tone() {
       await state('idle');
     }
     assert.match(await page.textContent('#toasts'), /Everything is tidy/);
+
+    // With slow speech: interrupting keeps the recording, and Chrome's voice steps in.
+    await page.waitForTimeout(500);
+    const texts = stock.map((f) => f.body.text);
+    assert.equal(new Set(texts).size, 6, 'every phrase is recorded ahead of time');
+    assert.equal(texts.length, 6, 'and only once');
+    await page.evaluate(async () => {
+      const db = await import('./js/storage/db.js');
+      const { settings } = await import('./js/storage/settings.js');
+      await db.set(`speech:${settings().fishModel}:${settings().fishVoice}:Done. Everything is tidy.`, null);
+    });
+    await page.evaluate(() => { const speak = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (words) => { window.localVoice = words.text; speak(words); }; });
+    fishDelay = 4000;
+    await say('tidy up');
+    await page.waitForTimeout(300);
+    await say('tidy up');
+    await page.waitForFunction(() => window.localVoice === 'Done. Everything is tidy.', null, { timeout: 3400 });
+    await page.waitForTimeout(3500);
+    fishDelay = 0;
+    assert.equal(stock.length, 7, 'one recording shared by both');
+    await state('idle');
+    await say('tidy up');
+    await state('speaking');
+    assert.equal(stock.length, 7, 'then played from the saved copy');
+    await state('idle');
     await one.locator('[aria-label=Close]').click();
     await page.waitForTimeout(350);
     assert.equal(await one.count(), 0);

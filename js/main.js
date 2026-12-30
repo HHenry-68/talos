@@ -12,7 +12,7 @@ import { ask } from './ai/agent.js';
 import { refreshFeeds, refreshSports } from './ai/feeds.js';
 import { explain } from './ai/errors.js';
 import { isReady } from './net/endpoints.js';
-import { Speaker } from './voice/tts.js';
+import { Speaker, prepare } from './voice/tts.js';
 import { Mic } from './voice/mic.js';
 import { SentenceSplitter } from './voice/speech-text.js';
 import { audioContext, chime } from './voice/audio.js';
@@ -75,6 +75,7 @@ function stopAll() {
 }
 
 // A short instant reply: shown, and spoken once the microphone is out of the way.
+const DONE = { tidy: 'Done. Everything is tidy.', clear: 'Done. The screen is clear.', none: 'There are no windows open.' };
 let latest = 0;
 async function acknowledge(line) {
   toast(settings().voiceOn ? line : `${line} (Voice replies are off. The speaker button turns them on.)`, { ms: 4000 });
@@ -98,7 +99,7 @@ async function send(text) {
     const any = desk.showing().length > 0;
     desk[command]();
     setState('idle');
-    return acknowledge(!any ? 'There are no windows open.' : command === 'tidy' ? 'Done. Everything is tidy.' : 'Done. The screen is clear.');
+    return acknowledge(any ? DONE[command] : DONE.none);
   }
   if (!(await isReady('grok'))) {
     toast(explain({ kind: 'nokey' }));
@@ -154,6 +155,15 @@ async function send(text) {
 
 const LOOKUPS = ['Let me check.', 'Looking that up.', 'One moment.'];
 let lookups = 0;
+// Have the stock phrases recorded before they are needed, and again after a change of voice.
+let preparing;
+function prepareVoice() {
+  clearTimeout(preparing);
+  preparing = setTimeout(() => { if (settings().voiceOn) prepare([...Object.values(DONE), ...LOOKUPS]); }, 3000);
+}
+addEventListener('talos:settings', prepareVoice);
+prepareVoice();
+addEventListener('talos:voice', ({ detail }) => panels.setVoice(detail));
 addEventListener('talos:wait', ({ detail }) => toast(`The AI service's usage limit was reached. Continuing in ${detail} seconds.`, { ms: detail * 1000 }));
 
 let refreshing = false;

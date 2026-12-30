@@ -7,6 +7,7 @@ import { audioContext, makeAnalyser, meter } from './audio.js';
 
 const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows 5 at once)
 
+const PATIENCE = 2500; // ms to wait for a stock phrase before Chrome's voice says it instead
 const RATE = 24000; // 16-bit mono samples a second
 
 // Audio that can be played while it is still arriving.
@@ -46,6 +47,7 @@ class Clip {
 export async function synthesize(text, signal, onDone) {
   const { fishVoice, fishModel } = settings();
   const { url, headers } = await endpoint('fish', '/v1/tts');
+  const asked = performance.now();
   let response;
   try {
     response = await fetch(url, {
@@ -66,11 +68,12 @@ export async function synthesize(text, signal, onDone) {
   const pull = async () => {
     try {
       for (let part = await reader.read(); !part.done; part = await reader.read()) clip.add(part.value);
-      onDone?.(clip);
-    } catch { /* play what arrived */ } finally { clip.end(); }
+    } catch { clip.cut = true; /* play what arrived */ } finally { clip.end(); }
+    if (!clip.cut) onDone?.(clip);
   };
   pull();
   if (!(await clip.next(0, signal)) && !signal?.aborted) throw new ServiceError('server');
+  dispatchEvent(new CustomEvent('talos:voice', { detail: performance.now() - asked }));
   return clip;
 }
 
@@ -97,17 +100,37 @@ export async function playClip(clip, output, signal, onStart, onNode, lead = 0.0
   await ended;
 }
 
-// Short stock phrases are kept on this device, so they play at once after the first use.
-async function stockClip(text, signal) {
+// Short stock phrases are kept on this device, so they play at once.
+const finished = async (clip) => { for (let i = 0; await clip.next(i); i++); };
+const recording = new Map(); // phrases on their way from Fish, by key
+async function stockClip(text) {
   const { fishVoice, fishModel } = settings();
   const key = `speech:${fishModel}:${fishVoice}:${text}`;
   const saved = await get(key).catch(() => null);
-  const audible = (clip) => clip.chunks.some((chunk) => chunk.some((v) => Math.abs(v) > 0.01)); // never keep a silent one
-  if (!saved) return synthesize(text, signal, (clip) => { if (!audible(clip)) return; new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {}); });
-  const clip = new Clip();
-  clip.add(new Uint8Array(saved));
-  clip.end();
-  return clip;
+  if (saved) {
+    const clip = new Clip();
+    clip.add(new Uint8Array(saved));
+    clip.end();
+    return clip;
+  }
+  // Never cancelled: interrupting Talos must not throw the recording away.
+  if (!recording.has(key)) {
+    recording.set(key, synthesize(text, undefined, async (clip) => {
+      const audible = clip.chunks.some((chunk) => chunk.some((v) => Math.abs(v) > 0.01)); // never keep a silent one
+      if (audible) await new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {});
+    }).then((clip) => { finished(clip).then(() => recording.delete(key)); return clip; }).catch((error) => { recording.delete(key); throw error; }));
+  }
+  return recording.get(key);
+}
+
+// Records stock phrases ahead of time, one after another. Each is requested from Fish once per voice.
+export async function prepare(lines) {
+  if (!(await isReady('fish'))) return;
+  for (const line of lines) {
+    try {
+      await finished(await stockClip(line));
+    } catch { return; } // it is tried again when needed
+  }
 }
 
 const FISH_ERRORS = {
@@ -175,7 +198,7 @@ export class Speaker {
 
   async fetchAudio({ text, stock }, signal) {
     if (!(await isReady('fish'))) throw new ServiceError('nokey');
-    return stock ? stockClip(text, signal) : synthesize(text, signal);
+    return stock ? stockClip(text) : synthesize(text, signal);
   }
 
   async run(controller) {
@@ -186,7 +209,7 @@ export class Speaker {
       let clip = null;
       if (!this.useFallback) {
         this.prefetch();
-        try { clip = await item.audio; } catch (error) {
+        try { clip = await (item.stock ? Promise.race([item.audio, new Promise((resolve) => { setTimeout(resolve, PATIENCE, null); })]) : item.audio); } catch (error) {
           if (signal.aborted) return;
           this.useFallback = true;
           this.onNotice?.(error.kind === 'nokey'

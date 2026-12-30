@@ -66,6 +66,7 @@ export class Panels {
     this.version = names.find((name) => name.startsWith('talos-v'))?.slice(7);
   }
 
+  setVoice(ms) { this.voice = ms; this.tick(); }
   setLatency(ms) { this.latency = ms; this.tick(); }
 
   tick() {
@@ -78,6 +79,7 @@ export class Panels {
       pair('Version:', this.version ?? 'not saved yet'),
       pair('Uptime:', `${Math.floor(up / 60)}h ${up % 60}m`),
       pair('Latency:', this.latency ? `${(this.latency / 1000).toFixed(1)}s` : 'no calls yet'),
+      pair('Voice:', this.voice ? `${(this.voice / 1000).toFixed(1)}s` : 'no calls yet'),
       pair('Model:', activeModel().split('/').at(-1)),
     );
 
