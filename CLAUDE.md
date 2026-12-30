@@ -9,7 +9,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - A window's content is a `[data-panel]` element in `index.html`; its dock button is `[data-open]`. Boxes are percentages of the desk. Panel layouts persist in `localStorage` (`talos.windows`); reply windows don't.
 - Panels must show real data or say there is none. Never add made-up figures.
 - Model output is untrusted: render it as text nodes, link only http(s), validate tool arguments.
-- When adding a JS file, add it to `SHELL` in `sw.js`. Bump `CACHE` there when removing files.
+- When adding a JS file, add it to `SHELL` in `sw.js`. **Bump `CACHE` in every release:** pages only update when it changes.
 
 ## Layout
 - `js/main.js`: wiring, app state (idle, listening, thinking, speaking), keyboard

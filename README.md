@@ -99,7 +99,7 @@ Every overlay position is in `js/ui/ui-map.js`, in percentages of the photo. Ope
 ## Troubleshooting
 
 - **"I could not reach Groq"** (or Grok) while online: a school or work network, or an extension, is probably blocking `api.groq.com` or `api.x.ai`. The same goes for Fish Audio and `api.fish.audio`.
-- **Still seeing an old version after an update:** reload twice. The first reload downloads it, the second shows it.
+- **Updates** load by themselves within a few seconds of opening Talos, once no reply windows are open. The System window shows the version number.
 - **No voice, only Chrome's:** open Settings and press **Test voice**; it says what Fish Audio objected to.
 - **Mic blocked:** click the icon left of the address bar and allow the microphone.
 - No proxy or server is needed. Both services accept requests straight from the browser.

@@ -60,6 +60,12 @@ export class Panels {
     el.online.textContent = { online: 'ONLINE', offline: 'OFFLINE', setup: 'ADD KEYS' }[state];
   }
 
+  // The version is the name of the saved copy this page came from.
+  async readVersion() {
+    const names = await globalThis.caches?.keys().catch(() => []) ?? [];
+    this.version = names.find((name) => name.startsWith('talos-v'))?.slice(7);
+  }
+
   setLatency(ms) { this.latency = ms; this.tick(); }
 
   tick() {
@@ -69,6 +75,7 @@ export class Panels {
 
     const up = Math.floor((now - this.opened) / 60000);
     el.statusLines.replaceChildren(
+      pair('Version:', this.version ?? 'not saved yet'),
       pair('Uptime:', `${Math.floor(up / 60)}h ${up % 60}m`),
       pair('Latency:', this.latency ? `${(this.latency / 1000).toFixed(1)}s` : 'no calls yet'),
       pair('Model:', activeModel().split('/').at(-1)),
@@ -84,6 +91,7 @@ export class Panels {
     ].forEach(([label, value], i) => el[`perf${i}`].replaceChildren(span(label, ''), span(value, '')));
 
     this.processes();
+    if (!this.version) this.readVersion();
   }
 
   // Timers first, with real progress, then open tasks.

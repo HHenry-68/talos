@@ -1,6 +1,6 @@
-// Offline app shell. Serves the saved copy at once and refreshes it in the background.
+// Offline app shell. Serves the saved copy at once. Changing CACHE is what publishes an update.
 // Requests to other origins are never touched or stored.
-const CACHE = 'talos-v16';
+const CACHE = 'talos-v17';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'assets/workspace.webp',
   'assets/fonts/roboto-condensed-latin-400-normal.woff2', 'assets/fonts/roboto-condensed-latin-600-normal.woff2',
@@ -16,24 +16,23 @@ self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(files)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter((key) => key !== CACHE);
+    await Promise.all(old.map((key) => caches.delete(key)));
+    await self.clients.claim();
+    // Pages up to version 16 can't refresh themselves (later ones do, in main.js). Not awaited: the load waits for this event.
+    if (old.some((key) => Number(key.split('-v')[1]) <= 16)) {
+      for (const tab of await self.clients.matchAll({ type: 'window' })) tab.navigate(tab.url).catch(() => {});
+    }
+  })());
 });
+// Each release is one complete set of files, so an old file never runs beside a new one.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== location.origin) return;
+  if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const key = request.mode === 'navigate' ? './' : request;
-    const saved = await cache.match(key);
-    const fresh = fetch(request, { cache: 'no-cache' }).then((response) => {
-      if (response.ok) cache.put(key, response.clone());
-      return response;
-    });
-    if (saved) { event.waitUntil(fresh.catch(() => {})); return saved; }
-    return fresh;
+    return (await cache.match(request.mode === 'navigate' ? './' : request)) ?? fetch(request);
   })());
 });
 self.addEventListener('notificationclick', (event) => {

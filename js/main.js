@@ -291,5 +291,24 @@ if (new URLSearchParams(location.search).has('debug')) {
 }
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const updates = navigator.serviceWorker;
+  let installed = Boolean(updates.controller);
+  updates.addEventListener('controllerchange', () => {
+    if (!installed) { installed = true; return; } // first visit, nothing to replace
+    const load = () => {
+      const busy = stage.dataset.state !== 'idle' || turn || speaker.busy || prompt.value || document.querySelector('dialog[open]')
+        || document.activeElement?.closest('[data-panel]') || desk.showing().some((win) => !win.panel);
+      if (busy) return false;
+      location.reload();
+      return true;
+    };
+    if (load()) return;
+    toast('A new version of Talos is ready. It loads when you close the reply windows, or when you reload.', { ms: 10000 });
+    const retry = setInterval(() => { if (load()) clearInterval(retry); }, 2000);
+  });
+  updates.register('sw.js', { updateViaCache: 'none' }).then((registration) => {
+    const check = () => registration.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60000);
+  }).catch(() => {});
 }
