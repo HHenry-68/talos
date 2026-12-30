@@ -3,7 +3,7 @@ const KEY = 'talos.settings';
 const DEFAULTS = {
   // grokKey holds the Grok or Groq key; ai/providers.js tells them apart.
   grokKey: '', grokModel: '', effort: 'low',
-  voiceEngine: 'bronze', fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
+  fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
   voiceOn: true, wakeOn: false, topics: 'NFL, top world news, technology',
 };
 
@@ -11,9 +11,9 @@ let current = load();
 
 function load() {
   try {
-    const { fantasyTeam, fantasyPassword, ...saved } = JSON.parse(localStorage.getItem(KEY) || '{}');
-    // The ESPN fantasy link was removed, so erase what it had saved.
-    if (fantasyTeam !== undefined || fantasyPassword !== undefined) localStorage.setItem(KEY, JSON.stringify(saved));
+    const { fantasyTeam, fantasyPassword, voiceEngine, ...saved } = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // The ESPN fantasy link and the Bronze voice were removed, so erase what they had saved.
+    if (fantasyTeam !== undefined || fantasyPassword !== undefined || voiceEngine !== undefined) localStorage.setItem(KEY, JSON.stringify(saved));
     return { ...DEFAULTS, ...saved };
   }
   catch { return { ...DEFAULTS }; }

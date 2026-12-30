@@ -3,23 +3,19 @@ import { settings } from '../storage/settings.js';
 import { endpoint, isReady } from '../net/endpoints.js';
 import { errorFrom, ServiceError } from '../ai/grok.js';
 import { get, set } from '../storage/db.js';
-import { bronze, bronzeReady, speakBronze } from './bronze.js';
 import { audioContext, makeAnalyser, meter } from './audio.js';
 
 const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows 5 at once)
 
-const PATIENCE = { stock: 2500, reply: 4000, bronze: 8000 }; // ms of silence to allow before Chrome's voice takes over
+const PATIENCE = { stock: 2500, reply: 4000 }; // ms of silence to allow before Chrome's voice takes over
 const late = (ms) => new Promise((resolve) => { setTimeout(resolve, ms, null); });
-const RATE = 24000; // 16-bit mono samples a second, from Fish
-const BRONZE_RATE = 44100;
-const GAIN = 2.6; // brings Bronze up to Fish's loudness
+const RATE = 24000; // 16-bit mono samples a second
 
 // Audio that can be played while it is still arriving.
 class Clip {
   chunks = [];
   bytes = [];
   done = false;
-  rate = RATE;
   left = null; // half a sample, when a network chunk splits one
   waiting = [];
 
@@ -46,16 +42,6 @@ class Clip {
     }
     return signal?.aborted ? null : this.chunks[index] ?? null;
   }
-}
-
-// The whole sentence at once, as 16-bit samples like the ones Fish sends.
-async function bronzeClip(text, signal) {
-  const { samples, rate } = await speakBronze(text, signal);
-  const clip = new Clip();
-  clip.rate = rate;
-  clip.add(new Uint8Array(Int16Array.from(samples, (v) => Math.max(-1, Math.min(1, v * GAIN)) * 32767).buffer));
-  clip.end();
-  return clip;
 }
 
 // Resolves as soon as Fish starts sending audio; the rest keeps arriving in the background.
@@ -98,7 +84,7 @@ export async function playClip(clip, output, signal, onStart, onNode, lead = 0.0
   for (let i = 0; ; i++) {
     const samples = await clip.next(i, signal);
     if (!samples) break;
-    const buffer = ctx.createBuffer(1, samples.length, clip.rate);
+    const buffer = ctx.createBuffer(1, samples.length, RATE);
     buffer.copyToChannel(samples, 0);
     const node = ctx.createBufferSource();
     node.buffer = buffer;
@@ -118,31 +104,27 @@ const finished = async (clip) => { for (let i = 0; await clip.next(i); i++); };
 const recording = new Map(); // phrases on their way from Fish, by key
 async function stockClip(text) {
   const { fishVoice, fishModel } = settings();
-  const own = bronzeReady();
-  const key = own ? `speech:bronze1:${text}` : `speech:${fishModel}:${fishVoice}:${text}`;
+  const key = `speech:${fishModel}:${fishVoice}:${text}`;
   const saved = await get(key).catch(() => null);
   if (saved) {
     const clip = new Clip();
-    if (own) clip.rate = BRONZE_RATE;
     clip.add(new Uint8Array(saved));
     clip.end();
     return clip;
   }
   // Never cancelled: interrupting Talos must not throw the recording away.
   if (!recording.has(key)) {
-    const keep = async (clip) => {
+    recording.set(key, synthesize(text, undefined, async (clip) => {
       const audible = clip.chunks.some((chunk) => chunk.some((v) => Math.abs(v) > 0.01)); // never keep a silent one
       if (audible) await new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {});
-    };
-    const made = own ? bronzeClip(text).then((clip) => { keep(clip); return clip; }) : synthesize(text, undefined, keep);
-    recording.set(key, made.then((clip) => { finished(clip).then(() => recording.delete(key)); return clip; }).catch((error) => { recording.delete(key); throw error; }));
+    }).then((clip) => { finished(clip).then(() => recording.delete(key)); return clip; }).catch((error) => { recording.delete(key); throw error; }));
   }
   return recording.get(key);
 }
 
 // Records stock phrases ahead of time, one after another. Each is requested from Fish once per voice.
 export async function prepare(lines) {
-  if (!bronzeReady() && !(await isReady('fish'))) return;
+  if (!(await isReady('fish'))) return;
   for (const line of lines) {
     try {
       await finished(await stockClip(line));
@@ -216,10 +198,6 @@ export class Speaker {
   }
 
   async fetchAudio({ text, stock }, signal) {
-    if (bronzeReady()) {
-      try { return await (stock ? stockClip(text) : bronzeClip(text, signal)); }
-      catch (error) { if (signal.aborted) throw error; } // Fish takes over below
-    }
     if (!(await isReady('fish'))) throw new ServiceError('nokey');
     return stock ? stockClip(text) : synthesize(text, signal);
   }
@@ -233,23 +211,22 @@ export class Speaker {
       if (!this.useFallback) {
         this.prefetch();
         const asked = performance.now();
-        const own = bronzeReady();
         try {
-          clip = await Promise.race([item.audio, late(item.stock ? PATIENCE.stock : own ? PATIENCE.bronze : PATIENCE.reply)]);
+          clip = await Promise.race([item.audio, late(item.stock ? PATIENCE.stock : PATIENCE.reply)]);
           if (signal.aborted) return;
           if (!item.stock) {
             dispatchEvent(new CustomEvent('talos:voice', { detail: { ms: performance.now() - asked, gaveUp: !clip } }));
             if (!clip) { // stay with one voice for the rest of this reply, and stop queueing at Fish
               this.useFallback = true;
               this.requests.abort();
-              this.onNotice?.(`${own ? 'Bronze' : 'Fish Audio'} is slow right now. Using Chrome's voice for this reply.`);
+              this.onNotice?.("Fish Audio is slow right now. Using Chrome's voice for this reply.");
             }
           }
         } catch (error) {
           if (signal.aborted) return;
           this.useFallback = true;
           this.onNotice?.(error.kind === 'nokey'
-            ? bronze.state === 'downloading' || bronze.state === 'starting' ? "Using Chrome's voice until Bronze is ready." : "Using Chrome's voice until a Fish Audio key is added in Settings."
+            ? "Using Chrome's voice until a Fish Audio key is added in Settings."
             : `${explainFish(error)} Using Chrome's voice for now.`);
         }
       }

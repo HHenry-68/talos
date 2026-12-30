@@ -20,8 +20,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `relay/worker.js`: Cloudflare Worker that passes Bleacher Report's feed through live. Deployed by hand in the owner's Cloudflare account; its address goes in `RELAY` in `news.js` and in the CSP (exact host, no wildcard). The saved copy is the fallback
 - `js/tools/live.js`: follows one game (ESPN `summary?event=`), polled every 12 seconds; `whatsNew` decides what is worth saying. No AI
 - `scripts/headlines.mjs`: run by `.github/workflows/headlines.yml` every 30 minutes; force-pushes Bleacher Report headlines to the one-commit `headlines` branch, since that feed sends no CORS header
-- `voice/`: the Bronze voice models and ONNX Runtime Web (vendored). Keep `LICENSE` and `NOTICE.md` with them. If a model file changes, bump `STORE` in `bronze.js`
-- `js/voice/`: `tts` (speech queue: Bronze, then Fish, then the browser), `bronze` (downloads and runs the on-device voice), `bronze-worker` (the models), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
+- `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
 - `js/storage/`: `settings` (localStorage), `db` (IndexedDB), `memory` (history, about me)
 - `js/net/endpoints.js`: where API requests go and with which credentials
@@ -37,9 +36,6 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - **Speed to first sound matters.** Speech is streamed as 24 kHz PCM and plays from its first chunk (`playClip`). Simple score questions skip the AI (`planScores`). Stock phrases are recorded ahead of time by `prepare` and kept in IndexedDB, so give fixed replies `stock: true` and add them there. Searches announce themselves with one, and `Gate` in `search.js` releases text only after a search is on record.
 - **CORS:** all three APIs accept direct browser calls (checked 2026-12-26 in Chromium 159), so there is no proxy. xAI allows headers with `*`, which the Fetch spec says should not cover `Authorization`. If Chrome ever enforces that, Grok calls will fail as "unreachable" and a proxy becomes necessary; route it through `js/net/endpoints.js`. The CSP in `index.html` permits only these hosts, ESPN and `raw.githubusercontent.com` (the `headlines` branch).
 
-- **Bronze** needs `'wasm-unsafe-eval'` in the CSP, and several cores only work with the COOP/COEP headers `sw.js` adds, so the first visit runs on one core. Those headers mean every cross-origin request must use CORS.
-
 ## Run and test
 - `npm start`, then http://localhost:8000 (add `?debug` for a state switcher)
-- `npm run test:bronze`: the real on-device voice, plus its failure cases. Run it alone, since it times itself
 - `npm test` (unit), `npm run test:e2e` (Playwright, mocked APIs, screenshots in `test-output/`)

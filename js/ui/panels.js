@@ -4,8 +4,6 @@ import { all, get } from '../storage/db.js';
 import { aboutMe, history } from '../storage/memory.js';
 import { activeModel } from '../ai/providers.js';
 import { activeAlarms } from '../tools/alarms.js';
-import { bronze } from '../voice/bronze.js';
-import { settings } from '../storage/settings.js';
 import { following } from '../tools/live.js';
 import { isReady } from '../net/endpoints.js';
 
@@ -37,14 +35,6 @@ function ago(ms) {
   return `${Math.round(minutes / 1440)}d ago`;
 }
 
-function voiceName() {
-  if (settings().voiceEngine !== 'bronze') return 'Fish Audio';
-  return {
-    downloading: `getting Bronze, ${Math.round(bronze.progress * 100)}%`, starting: 'starting Bronze',
-    ready: `Bronze (${(1 / bronze.share).toFixed(1)}x speed)`, slow: `Bronze too slow (${(1 / bronze.share).toFixed(1)}x speed)`, failed: 'Bronze did not load',
-  }[bronze.state] ?? 'Bronze, not started';
-}
-
 export class Panels {
   constructor(animation, onBusy = () => {}) {
     this.onBusy = onBusy; // a timer or game has started
@@ -73,7 +63,7 @@ export class Panels {
   // The version is the name of the saved copy this page came from.
   async readVersion() {
     const names = await globalThis.caches?.keys().catch(() => []) ?? [];
-    this.version = names.find((name) => /^talos-v\d/.test(name))?.slice(7);
+    this.version = names.find((name) => name.startsWith('talos-v'))?.slice(7);
   }
 
   setVoice({ ms, gaveUp }) { this.voice = gaveUp ? 'too slow, used Chrome' : `${(ms / 1000).toFixed(1)}s wait`; this.tick(); }
@@ -89,8 +79,7 @@ export class Panels {
       pair('Version:', this.version ?? 'not saved yet'),
       pair('Uptime:', `${Math.floor(up / 60)}h ${up % 60}m`),
       pair('Latency:', this.latency ? `${(this.latency / 1000).toFixed(1)}s` : 'no calls yet'),
-      pair('Voice:', voiceName()),
-      pair('Voice wait:', this.voice ?? 'no replies yet'),
+      pair('Voice:', this.voice ?? 'no replies yet'),
       pair('Model:', activeModel().split('/').at(-1)),
     );
 

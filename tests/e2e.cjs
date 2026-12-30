@@ -55,8 +55,6 @@ function tone() {
       abort() { this.stop(); }
     };
   });
-  // These tests use the Fish voice; tests/bronze.cjs covers Bronze.
-  await context.addInitScript(() => { localStorage.getItem('talos.settings') ?? localStorage.setItem('talos.settings', JSON.stringify({ voiceEngine: 'fish' })); });
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
