@@ -7,7 +7,8 @@ import { audioContext, makeAnalyser, meter } from './audio.js';
 
 const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows 5 at once)
 
-const PATIENCE = 2500; // ms to wait for a stock phrase before Chrome's voice says it instead
+const PATIENCE = { stock: 2500, reply: 4000 }; // ms of silence to allow before Chrome's voice takes over
+const late = (ms) => new Promise((resolve) => { setTimeout(resolve, ms, null); });
 const RATE = 24000; // 16-bit mono samples a second
 
 // Audio that can be played while it is still arriving.
@@ -47,7 +48,6 @@ class Clip {
 export async function synthesize(text, signal, onDone) {
   const { fishVoice, fishModel } = settings();
   const { url, headers } = await endpoint('fish', '/v1/tts');
-  const asked = performance.now();
   let response;
   try {
     response = await fetch(url, {
@@ -73,7 +73,6 @@ export async function synthesize(text, signal, onDone) {
   };
   pull();
   if (!(await clip.next(0, signal)) && !signal?.aborted) throw new ServiceError('server');
-  dispatchEvent(new CustomEvent('talos:voice', { detail: performance.now() - asked }));
   return clip;
 }
 
@@ -157,6 +156,7 @@ export class Speaker {
   begin() {
     this.stop();
     this.controller = new AbortController();
+    this.requests = new AbortController();
     this.useFallback = false;
     this.open = true;
   }
@@ -178,6 +178,7 @@ export class Speaker {
 
   stop() {
     this.controller?.abort();
+    this.requests?.abort();
     this.controller = null;
     this.queue = [];
     this.open = false;
@@ -191,7 +192,7 @@ export class Speaker {
     if (this.useFallback) return;
     for (const item of this.queue.slice(0, PREFETCH)) {
       if (item.audio) continue;
-      item.audio = this.fetchAudio(item, this.controller.signal);
+      item.audio = this.fetchAudio(item, this.requests.signal);
       item.audio.catch(() => {}); // handled when its turn to play comes
     }
   }
@@ -209,7 +210,19 @@ export class Speaker {
       let clip = null;
       if (!this.useFallback) {
         this.prefetch();
-        try { clip = await (item.stock ? Promise.race([item.audio, new Promise((resolve) => { setTimeout(resolve, PATIENCE, null); })]) : item.audio); } catch (error) {
+        const asked = performance.now();
+        try {
+          clip = await Promise.race([item.audio, late(item.stock ? PATIENCE.stock : PATIENCE.reply)]);
+          if (signal.aborted) return;
+          if (!item.stock) {
+            dispatchEvent(new CustomEvent('talos:voice', { detail: { ms: performance.now() - asked, gaveUp: !clip } }));
+            if (!clip) { // stay with one voice for the rest of this reply, and stop queueing at Fish
+              this.useFallback = true;
+              this.requests.abort();
+              this.onNotice?.("Fish Audio is slow right now. Using Chrome's voice for this reply.");
+            }
+          }
+        } catch (error) {
           if (signal.aborted) return;
           this.useFallback = true;
           this.onNotice?.(error.kind === 'nokey'

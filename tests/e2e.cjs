@@ -508,7 +508,7 @@ function tone() {
       const { settings } = await import('./js/storage/settings.js');
       await db.set(`speech:${settings().fishModel}:${settings().fishVoice}:Done. Everything is tidy.`, null);
     });
-    await page.evaluate(() => { const speak = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (words) => { window.localVoice = words.text; speak(words); }; });
+    await page.evaluate(() => { speechSynthesis.speak = (words) => { window.localVoice = words.text; setTimeout(() => words.onend(), 200); }; });
     fishDelay = 4000;
     await say('tidy up');
     await page.waitForTimeout(300);
@@ -522,6 +522,25 @@ function tone() {
     await state('speaking');
     assert.equal(stock.length, 7, 'then played from the saved copy');
     await state('idle');
+
+    // A long reply switches to Chrome's voice once, and the next one tries Fish again.
+    fishDelay = 9000;
+    script = [answer('Slow sentence one is here. Slow sentence two is here. Slow sentence three is here.'), answer('Quick again.')];
+    await say('Tell me a story');
+    await page.waitForFunction(() => window.localVoice.endsWith('Slow sentence three is here.'), null, { timeout: 6500 });
+    assert.match(await page.textContent('#toasts'), /Fish Audio is slow/);
+    assert.match(await page.textContent('[data-region=statusLines]'), /too slow, used Chrome/);
+    await state('idle');
+    fishDelay = 0;
+    await say('And another');
+    await state('speaking');
+    assert.equal(fish.at(-1).body.text, 'Quick again.');
+    await state('idle');
+    assert.match(await page.textContent('[data-region=statusLines]'), /s wait/);
+    await win('Tell me a story').locator('[aria-label=Close]').click();
+    await win('And another').locator('[aria-label=Close]').click();
+    await page.waitForTimeout(350);
+    await page.click('#tidy');
     await one.locator('[aria-label=Close]').click();
     await page.waitForTimeout(350);
     assert.equal(await one.count(), 0);
