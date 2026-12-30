@@ -525,7 +525,7 @@ function tone() {
     assert.equal(stock.length, 7, 'then played from the saved copy');
     await state('idle');
 
-    // A long reply switches to Chrome's voice once, and the next one tries Fish again.
+    // A stalled Fish hands over to Chrome's voice, rests, then gets another try.
     fishDelay = 9000;
     script = [answer('Slow sentence one is here. Slow sentence two is here. Slow sentence three is here.'), answer('Quick again.')];
     await say('Tell me a story');
@@ -534,6 +534,15 @@ function tone() {
     assert.match(await page.textContent('[data-region=statusLines]'), /too slow, used Chrome/);
     await state('idle');
     fishDelay = 0;
+    script = [answer('While resting.'), answer('Quick again.')];
+    const asleep = fish.length;
+    await say('And another');
+    await page.waitForFunction(() => window.localVoice === 'While resting.', null, { timeout: 3000 });
+    assert.equal(fish.length, asleep, 'no waiting on Fish while it rests');
+    await state('idle');
+    await win('And another').locator('[aria-label=Close]').click();
+    await page.waitForTimeout(350);
+    await page.clock.fastForward(301000);
     await say('And another');
     await state('speaking');
     assert.equal(fish.at(-1).body.text, 'Quick again.');
@@ -546,7 +555,7 @@ function tone() {
     slowVoice = 2800;
     await page.click('[data-action=speed]');
     await page.waitForFunction(() => /The voice you picked is the slow part/.test(document.querySelector('#log').textContent), null, { timeout: 14000 });
-    assert.match(await spoken().first().textContent(), /Reaching Fish: 0\.\d+s.*Your voice: 2\.\d+s, then 2\.\d+s.*standard voice: 0\.\ds.*handed to Chrome 1 time.*\$1\.50/s);
+    assert.match(await spoken().first().textContent(), /Reaching Fish: 0\.\d+s.*speech service: 0\.\d+s.*Your voice: 2\.\d+s, then 2\.\d+s.*standard voice: 0\.\ds.*handed to Chrome 1 time.*\$1\.50/s);
     await page.screenshot({ path: path.join(shots, 'speed.png') });
     slowVoice = 0;
     await page.click('[data-action=speed]');

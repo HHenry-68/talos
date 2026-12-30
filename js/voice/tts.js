@@ -9,6 +9,7 @@ const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows
 
 const PATIENCE = { stock: 2500, reply: 4000 }; // ms of silence to allow before Chrome's voice takes over
 const late = (ms) => new Promise((resolve) => { setTimeout(resolve, ms, null); });
+const REST = 5 * 60000; // after Fish stalls, use Chrome's voice this long instead of waiting on every reply
 const RATE = 24000; // 16-bit mono samples a second
 
 // Audio that can be played while it is still arriving.
@@ -150,7 +151,11 @@ export class Speaker {
     this.running = false;
     this.open = false;
     this.synthLevel = 0;
+    this.restUntil = 0;
   }
+
+  // Saved phrases still play in Fish's voice while Fish is resting.
+  local(item) { return this.useFallback || (!item.stock && performance.now() < this.restUntil); }
 
   // Begin a reply. `say` may then be called as sentences arrive; `finish` marks the end.
   begin() {
@@ -191,7 +196,7 @@ export class Speaker {
   prefetch() {
     if (this.useFallback) return;
     for (const item of this.queue.slice(0, PREFETCH)) {
-      if (item.audio) continue;
+      if (item.audio || this.local(item)) continue;
       item.audio = this.fetchAudio(item, this.requests.signal);
       item.audio.catch(() => {}); // handled when its turn to play comes
     }
@@ -208,7 +213,7 @@ export class Speaker {
     while (this.queue.length && !signal.aborted) {
       const item = this.queue[0];
       let clip = null;
-      if (!this.useFallback) {
+      if (!this.local(item)) {
         this.prefetch();
         const asked = performance.now();
         try {
@@ -219,7 +224,8 @@ export class Speaker {
             if (!clip) { // stay with one voice for the rest of this reply, and stop queueing at Fish
               this.useFallback = true;
               this.requests.abort();
-              this.onNotice?.("Fish Audio is slow right now. Using Chrome's voice for this reply.");
+              this.restUntil = performance.now() + REST;
+              this.onNotice?.("Fish Audio is slow right now. Using Chrome's voice for the next 5 minutes.");
             }
           }
         } catch (error) {
