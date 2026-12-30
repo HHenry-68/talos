@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.groq.com https://api.fish.audio https://site.api.espn.com https://raw.githubusercontent.com https://talos-news.henrymarkhamlin.workers.dev https://talos-fantasy.henrymarkhamlin.workers.dev; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.groq.com https://api.fish.audio https://site.api.espn.com https://raw.githubusercontent.com https://talos-news.henrymarkhamlin.workers.dev; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#050200">
 <meta name="description" content="Talos, a personal voice and text assistant.">
@@ -72,21 +72,6 @@
       <label>Voice model ID<input name="fishVoice" type="text" spellcheck="false" autocomplete="off" placeholder="32-character ID, or paste the voice page link"></label>
       <label>Speech engine<select name="fishModel"><option value="s3-pro-free">S3 Pro, free tier</option><option value="s3-pro">S3 Pro, paid (fastest)</option><option value="s2.1-pro">S2.1 Pro, paid</option></select></label>
       <button type="button" id="test-fish">Test voice</button> <output id="fish-result"></output>
-    </fieldset>
-    <fieldset>
-      <legend>ESPN Fantasy (optional)</legend>
-      <label>My Team link<input name="fantasyTeam" type="text" spellcheck="false" autocomplete="off" placeholder="https://fantasy.espn.com/football/team?leagueId=…&amp;teamId=…"></label>
-      <label>Relay password<input name="fantasyPassword" type="password" autocomplete="off" spellcheck="false"></label>
-      <button type="button" id="make-password">Make a new password and copy it</button>
-      <p class="hint">Save the same password in Cloudflare as PASSWORD. Leave this empty if you use the Chrome add-on instead. Talos asks before every move.</p>
-      <details class="hint"><summary>Use the Chrome add-on instead</summary>
-        <ol>
-          <li><a href="talos-espn.zip" download>Download the add-on</a>. Open it in Files and copy the <b>talos-espn</b> folder into My files.</li>
-          <li>Go to <b>chrome://extensions</b>. Turn on <b>Developer mode</b>, choose <b>Load unpacked</b>, and pick that folder.</li>
-          <li>Sign in at <a href="https://fantasy.espn.com/football/" target="_blank" rel="noopener">fantasy.espn.com</a>, then reload Talos. The add-on uses that sign-in, and Talos never sees it.</li>
-        </ol>
-      </details>
-      <button type="button" id="test-fantasy">Test connection</button> <output id="fantasy-result"></output>
     </fieldset>
     <fieldset>
       <legend>Preferences</legend>

@@ -5,14 +5,17 @@ const DEFAULTS = {
   grokKey: '', grokModel: '', effort: 'low',
   fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
   voiceOn: true, wakeOn: false, topics: 'NFL, top world news, technology',
-  fantasyPassword: '', // for the owner's fantasy relay, sent nowhere else
-  fantasyTeam: '', // link to the user's ESPN team page
 };
 
 let current = load();
 
 function load() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
+  try {
+    const { fantasyTeam, fantasyPassword, ...saved } = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // The ESPN fantasy link was removed, so erase what it had saved.
+    if (fantasyTeam !== undefined || fantasyPassword !== undefined) localStorage.setItem(KEY, JSON.stringify(saved));
+    return { ...DEFAULTS, ...saved };
+  }
   catch { return { ...DEFAULTS }; }
 }
 

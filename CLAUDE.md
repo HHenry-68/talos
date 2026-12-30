@@ -18,9 +18,6 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `js/tools/news.js`: sports headlines from ESPN and Bleacher Report, listed without the AI
 - `relay/worker.js`: Cloudflare Worker that passes Bleacher Report's feed through live. Deployed by hand in the owner's Cloudflare account; its address goes in `RELAY` in `news.js` and in the CSP (exact host, no wildcard). The saved copy is the fallback
 - `js/tools/live.js`: follows one game (ESPN `summary?event=`), polled every 12 seconds; `whatsNew` decides what is worth saying. No AI
-- `js/tools/fantasy.js`: ESPN fantasy team, lineup and pickups. The model can't make a move: requests are parsed here, every move needs a spoken or typed yes, and success is reported only after re-reading the team. Goes through `extension/`, a Chrome add-on that uses the browser's own ESPN sign-in. The undocumented write format (`lm-api-writes`, `/transactions/`) is from outside knowledge and unproven until the owner makes a real move
-- `relay/fantasy.js`: Cloudflare Worker `talos-fantasy`, the add-on's stand-in for a managed Chromebook. Holds the owner's ESPN cookies as Cloudflare secrets, needs a password, and is locked to the team in `TEAM_LINK`. Keep its operations in step with `extension/background.js`
-- `extension/`: only fixed operations for the Talos page, only the two fantasy hosts, no cookie access. After changing it, bump its version and run `npm run pack` to rebuild `talos-espn.zip`
 - `scripts/headlines.mjs`: run by `.github/workflows/headlines.yml` every 30 minutes; force-pushes Bleacher Report headlines to the one-commit `headlines` branch, since that feed sends no CORS header
 - `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
