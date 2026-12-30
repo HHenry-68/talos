@@ -204,6 +204,15 @@ export class Desk {
     return { x, y, w: size.w };
   }
 
+  // More room for a picture or graph, unless the user has already placed the window.
+  widen(win, w = 56) {
+    if (win.touched || win.box.w >= w) return;
+    win.box.w = w;
+    win.box.x = Math.min(win.box.x, 100 - w);
+    this.draw(win);
+    this.keepInside(win);
+  }
+
   clear() { for (const win of this.showing()) this.putAway(win); }
 
   // Lays everything out in a neat grid.

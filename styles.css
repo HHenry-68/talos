@@ -122,6 +122,38 @@ button { cursor: pointer; }
 .chips a { border: 1px solid #8a5414; border-radius: 1em; padding: .05em .65em; font-size: .85em; text-decoration: none; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chips a:hover { background: #3a1f04; }
 
+.win:has(.card) { max-height: 94%; }
+.card { margin-top: .5em; }
+.pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(9em, 1fr)); gap: .6em; }
+.pictures figure { margin: 0; min-width: 0; }
+.pictures figure.big { grid-column: 1 / -1; }
+.pictures button { display: block; width: 100%; padding: 0; border: 1px solid #5a360c; border-radius: .4em; background: #180b00; overflow: hidden; cursor: zoom-in; }
+.pictures button:hover { border-color: var(--gold); }
+.pictures img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.pictures .big button { cursor: zoom-out; }
+.pictures .big img { aspect-ratio: auto; max-height: 60dvh; object-fit: contain; }
+.pictures figcaption { font-size: .8em; line-height: 1.25; color: var(--dim); }
+.pictures figcaption :is(span, a) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pictures a, .chart a { color: #ffcf80; }
+.chart h4 { margin: 0; color: var(--gold); font-size: 1em; }
+.chart .sub { margin: .1em 0 .4em; font-size: .85em; color: var(--dim); }
+.chart .plot { position: relative; min-height: 60px; }
+.chart svg { display: block; touch-action: pan-y; font-size: 13px; }
+.chart svg:focus-visible { outline: 1px solid var(--gold); }
+.chart text { fill: var(--dim); }
+.chart text.value { fill: var(--text); }
+.chart .grid { stroke: #3a2408; }
+.chart .cross { stroke: var(--dim); }
+.chart .band.on path { filter: brightness(1.25); }
+.chart .legend { display: flex; flex-wrap: wrap; gap: .2em 1em; font-size: .9em; }
+.chart .legend i, .chart .tip i { display: inline-block; width: 1em; height: 3px; margin-right: .4em; vertical-align: middle; }
+.chart .legend.bar i { width: .7em; height: .7em; border-radius: 2px; }
+.chart .tip { position: absolute; pointer-events: none; padding: .3em .6em; background: #1f0f00; border: 1px solid #8a5414; border-radius: .3em; font-size: .85em; white-space: nowrap; }
+.chart .tip .when { color: var(--dim); }
+.chart summary { cursor: pointer; font-size: .85em; color: var(--gold); }
+.chart table { border-collapse: collapse; font-size: .85em; font-variant-numeric: tabular-nums; }
+.chart :is(th, td) { padding: .1em 1em .1em 0; text-align: left; }
+
 #toasts { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); display: grid; gap: .5rem; z-index: 5; width: min(92vw, 440px); }
 .toast { background: #1a0c00; border: 1px solid var(--amber); border-radius: 8px; padding: .7rem .9rem; display: flex; gap: .8rem; align-items: center; justify-content: space-between; font-size: 16px; }
 

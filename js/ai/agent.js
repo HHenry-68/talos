@@ -7,6 +7,8 @@ import { route, claimsScore, isPast } from './verify.js';
 import { toolSchemas, runTool } from '../tools/index.js';
 import { scoreTool, fetchScores, describeGames, planScores } from '../tools/scores.js';
 import { planNews, fetchNews, describeNews } from '../tools/news.js';
+import { planPictures, fetchPictures, describePictures } from '../tools/pictures.js';
+import { wantsChart, fetchChart, describeChart, NO_DATA } from '../tools/charts.js';
 import { planLive, runLive, following } from '../tools/live.js';
 import { aboutMe, history, recentHistory, remember } from '../storage/memory.js';
 import { provider, activeModel } from './providers.js';
@@ -18,7 +20,7 @@ export const UNVERIFIED = "I couldn't confirm that with a live source, so I won'
 
 class NeedsChecking extends Error {}
 
-export async function ask(text, { signal, onText, onActivity, onRestart, onLookup } = {}) {
+export async function ask(text, { signal, onText, onActivity, onRestart, onLookup, onCard } = {}) {
   if (!(await isReady('grok'))) throw new ServiceError('nokey');
   const started = performance.now();
   const sources = new Map();
@@ -125,6 +127,46 @@ export async function ask(text, { signal, onText, onActivity, onRestart, onLooku
       if (calls.some((c) => c.name === 'daily_briefing')) return { ...(await live(messages)), kind: 'live' };
     }
     return { reply, shown: true };
+  }
+
+  // Pictures and graphs. The words and every figure come from the data, never from the model.
+  async function showing() {
+    const wanted = planPictures(text);
+    if (wanted) {
+      onActivity?.('web_search');
+      const found = await fetchPictures(wanted, signal);
+      if (found.pictures?.length) onCard?.(found);
+      return describePictures(found, wanted.subject);
+    }
+    if (!wantsChart(text)) return null;
+    onActivity?.('web_search');
+    lookingUp();
+    const recent = input.slice(1);
+    // The AI fills in one tool: which data to use. It is never asked for a number.
+    const choose = async (tool, prompt) => {
+      const items = await call({ input: [{ role: 'system', content: prompt }, ...recent], tools: [tool], tool_choice: 'required', max_output_tokens: 1500 });
+      const args = JSON.parse(items.find((item) => item.type === 'function_call')?.arguments ?? 'null');
+      if (!args || typeof args !== 'object') throw new Error('no choice');
+      return args;
+    };
+    try {
+      const chart = await fetchChart(text, choose, signal);
+      onCard?.(chart);
+      return describeChart(chart);
+    } catch (error) {
+      if (signal?.aborted || error instanceof ServiceError) throw error;
+      return NO_DATA;
+    }
+  }
+  let caption;
+  try { caption = await showing(); } catch (error) {
+    if (signal?.aborted || error instanceof ServiceError) throw error;
+    caption = "I couldn't reach the picture library. A school or work filter may be blocking it, or it may be down for a moment.";
+  }
+  if (caption) {
+    show(caption);
+    await remember(text, caption, { kind: 'open', verified: true });
+    return { reply: caption, sources, latency };
   }
 
   const livePlan = planLive(text, Boolean(following()));

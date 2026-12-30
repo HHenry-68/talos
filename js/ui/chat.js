@@ -1,3 +1,5 @@
+import { renderCard } from './cards.js';
+
 // What Talos says: a window for each reply, and the History window with the whole conversation.
 // All text from the model is added as text nodes, never as HTML.
 
@@ -133,6 +135,10 @@ export class Chat {
     const drop = () => { done = true; past.remove(); this.desk.close(win); };
     return {
       note: (label) => { status.textContent = label; },
+      card: (card) => {
+        win.body.append(renderCard(card));
+        this.desk.widen(win);
+      },
       push: (delta) => {
         text += delta;
         if (!queued) { queued = true; requestAnimationFrame(draw); }

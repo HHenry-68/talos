@@ -124,6 +124,7 @@ async function send(text) {
         view.push(delta);
         if (aloud) splitter.push(delta);
       },
+      onCard(card) { if (turn === mine) view.card(card); },
       onRestart() {
         if (turn !== mine) return;
         view.reset();

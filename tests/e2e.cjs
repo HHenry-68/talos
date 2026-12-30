@@ -294,6 +294,60 @@ function tone() {
     await dialog(async () => { await pick('voiceService', 'fish'); await page.click('#settings-form [value=save]'); });
   }, 'chat');
 
+  await step('shows pictures, and draws graphs from the source\'s own numbers', async () => {
+    const pixel = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="500" height="375"><rect width="500" height="375" fill="#a40"/></svg>');
+    await context.route(/^https:\/\/(upload|thumb)\.wikimedia\.org\//, (route) => (route.request().url().includes('blocked') ? route.abort() : route.fulfill({ headers: { ...cors, 'content-type': 'image/svg+xml' }, body: pixel })));
+    const file = (name, i) => ({ title: `File:${name}.jpg`, index: i, imageinfo: [{ mime: 'image/jpeg', width: 900, height: 700, thumburl: `https://${i % 2 ? 'thumb' : 'upload'}.wikimedia.org/${encodeURIComponent(name)}.jpg`, descriptionurl: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}.jpg`, extmetadata: { Artist: { value: '<a href="//x">Ann <b>Lee</b></a><img src=x onerror=alert(1)>' }, LicenseShortName: { value: 'CC BY 4.0' } } }] });
+    const table = '<h2>By team</h2><table class="wikitable"><tr><th>Team</th><th>Wins</th></tr><tr><td>Steelers<sup>[1]</sup></td><td>6</td></tr><tr><td rowspan="1">Bengals</td><td>0</td></tr><tr><td>Bears</td><td>1</td></tr></table>';
+    let busy = 1;
+    const wiki = (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      if (busy-- > 0) return route.fulfill({ headers: cors, json: { error: { code: 'cirrussearch-too-busy-error' } } });
+      const json = q.get('action') === 'parse' ? { parse: { title: 'Super Bowl wins', text: table } }
+        : q.get('list') === 'search' ? { query: { search: [{ title: 'Red panda' }] } }
+          : q.get('prop') === 'pageimages' ? { query: { pages: [{ title: 'Red panda', pageimage: 'Red_panda_two.jpg' }] } }
+            : q.get('generator') === 'images' ? { query: { pages: [file('Red panda one', 1), file('Red panda two', 2), file('A map', 3), { ...file('Red icon', 4), imageinfo: [{ mime: 'image/svg+xml' }] }] } }
+              : { query: { pages: [file('Panda search', 1), file('Red panda one', 2), file('Panda blocked', 3)] } };
+      return route.fulfill({ headers: cors, json });
+    };
+    await context.route('https://en.wikipedia.org/**', wiki);
+    await context.route('https://commons.wikimedia.org/**', wiki);
+    const card = (title, kind) => page.locator('.win', { has: page.locator('.win-title', { hasText: title }) }).last().locator(`.${kind}`);
+
+    const asked = grok.length;
+    await say('Show me pictures of red pandas');
+    const pics = card('Show me pictures of red pandas', 'pictures');
+    await pics.waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(grok.length, asked, 'no AI needed');
+    assert.deepEqual(await pics.locator('figcaption span').allTextContents(), ['Red panda two', 'Red panda one', 'Panda search'], 'main picture first, icons and blocked ones dropped');
+    assert.equal(await pics.locator('figcaption a').first().textContent(), 'Ann Lee · CC BY 4.0');
+    await pics.locator('button').first().click();
+    assert.equal(await pics.locator('figure.big').count(), 1);
+    await page.screenshot({ path: path.join(shots, 'pictures.png') });
+    await state('idle');
+
+    script = [call('plan_chart', { source: 'wikipedia', title: 'Super Bowl wins by team', article: 'Super Bowl wins' }), call('pick_table', { table: 0, label_column: 0, value_columns: [1], wins: [99, 99] })];
+    await say('Make a bar chart of Super Bowl wins by team');
+    const bars = card('Make a bar chart', 'chart');
+    await bars.waitFor();
+    await bars.locator('summary').click();
+    assert.equal(await bars.locator('table').textContent(), 'WinsSteelers6Bears1Bengals0');
+    assert.equal(await bars.locator('svg g.band').count(), 3);
+    await bars.locator('svg').focus();
+    await page.keyboard.press('ArrowDown');
+    assert.match(await bars.locator('.tip').textContent(), /Steelers6/);
+    assert.match(await page.locator('#log .msg.assistant').last().textContent(), /Steelers is highest at 6, and Bengals is lowest at 0. The numbers are from Wikipedia/);
+    await page.screenshot({ path: path.join(shots, 'chart.png') });
+    await state('idle');
+
+    script = [call('plan_chart', { source: 'wikipedia', title: 'X', article: 'Y' }), call('pick_table', { table: -1, label_column: 0, value_columns: [1] })];
+    await say('Graph the number of dragons');
+    await page.waitForFunction(() => /won't draw a made-up graph/.test([...document.querySelectorAll('#log .msg.assistant')].at(-1).textContent));
+    assert.equal(await card('Graph the number of dragons', 'chart').count(), 0);
+    await state('idle');
+  }, 'chat');
+
   await step('explains API errors in character', async () => {
     for (const [status, error, want] of [[401, 'Unauthorized', 'turned down that API key'], [429, 'Too many requests', 'rate limited'], [400, 'Incorrect API key provided', 'turned down that API key']]) {
       script = [{ status, error }];
