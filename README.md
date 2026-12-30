@@ -1,6 +1,6 @@
 # Talos
 
-A voice-and-text assistant that runs in Chrome on a Chromebook. Grok (xAI) or Groq does the thinking and searching, Fish Audio does the voice, and your own artwork is the interface. There is nothing to build.
+A voice-and-text assistant that runs in Chrome on a Chromebook. Grok (xAI) or Groq does the thinking and searching, Fish Audio or Deepgram does the voice, and your own artwork is the interface. There is nothing to build.
 
 > **Never commit API keys.** Enter them only in the app's Settings panel. `.env*` is git-ignored.
 
@@ -39,6 +39,8 @@ Settings opens by itself the first time. Later, use the gear at the top right or
 | --- | --- |
 | API key | A **Groq** key (`gsk_…`, from console.groq.com/keys) or a **Grok** key (`xai-…`, from console.x.ai, needs credit). Talos tells them apart. |
 | Model | Leave blank for the default: `openai/gpt-oss-120b` on Groq, `grok-4.7` on Grok. |
+| Talos speaks with | Fish Audio or Deepgram. If the chosen one fails and the other has a key, the other takes over. |
+| Deepgram API key | console.deepgram.com. New accounts get $200 of credit that doesn't expire, with no card. Account holders must be 18 or older. |
 | Fish API key | fish.audio/app/api-keys |
 | Voice model ID | Open a voice on fish.audio and paste the page link; Talos extracts the ID. |
 | Speech engine | S3 Pro free tier costs nothing within fair use. The paid version starts speaking sooner. |
@@ -88,7 +90,7 @@ Things to try:
 - **News, prices and similar questions need proof of a search.** If the AI service has no record of one, Talos says it couldn't confirm the answer. A searched answer can still be wrong, so check the linked sources when it matters.
 - **The win chance** is worked out from betting odds. It is not a prediction by Talos.
 - **Speed:** ordinary answers and simple scores start speaking within about a second or two on a good connection. News needs a real web search, so Talos says "Let me check" first and answers a few seconds later.
-- **Voice delays:** Fish Audio's free engine has no speed guarantee. If a sentence takes more than 4 seconds, Chrome's voice takes over for 5 minutes, then Talos tries Fish again. The System window shows the last wait, and its "Check voice speed" button tests whether the network, the chosen voice or Fish's free queue is to blame.
+- **Voice delays:** Fish Audio's free engine has no speed guarantee. If a sentence takes more than 4 seconds, with either service, Chrome's voice takes over for 5 minutes, then Talos tries again. The System window shows the last wait, and its "Check voice speed" button tests whether the network, the chosen voice or Fish's free queue is to blame.
 - **Costs:** Grok bills for tokens and for each search. "Low" thinking effort is the cheapest and quickest.
 - **Windows:** each reply opens its own. After four, the oldest one you haven't moved slides away by itself. Sports, Notes and the other built-in windows remember their place; reply windows close on reload, but History keeps the conversation.
 - The System window shows real figures a web page can read: frame rate, battery, app memory and network.
@@ -99,9 +101,9 @@ Every overlay position is in `js/ui/ui-map.js`, in percentages of the photo. Ope
 
 ## Troubleshooting
 
-- **"I could not reach Groq"** (or Grok) while online: a school or work network, or an extension, is probably blocking `api.groq.com` or `api.x.ai`. The same goes for Fish Audio and `api.fish.audio`.
+- **"I could not reach Groq"** (or Grok) while online: a school or work network, or an extension, is probably blocking `api.groq.com` or `api.x.ai`. The same goes for Fish Audio (`api.fish.audio`) and Deepgram (`api.deepgram.com`).
 - **Updates** load by themselves within a few seconds of opening Talos, once no reply windows are open. The System window shows the version number.
-- **No voice, only Chrome's:** open Settings and press **Test voice**; it says what Fish Audio objected to.
+- **No voice, only Chrome's:** open Settings and press **Test voice**; it says what the voice service objected to.
 - **Mic blocked:** click the icon left of the address bar and allow the microphone.
 - No proxy or server is needed. Both services accept requests straight from the browser.
 

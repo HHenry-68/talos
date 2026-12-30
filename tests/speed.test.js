@@ -19,6 +19,7 @@ test('names the right cause of a slow voice', () => {
     [{ trip: quickTrip, door: lost, mine: [], plain: null }, /network is the problem/],
     [{ trip: quickTrip, mine: [t(9), t(1)], plain: t(1) }, /hit and miss/],
     [{ trip: quickTrip, mine: [t(1), t(1)], plain: t(1) }, /quick right now/],
+    [{ trip: quickTrip, mine: [t(9), t(8)], plain: null, name: 'Deepgram' }, /^\*\*Deepgram is slow right now/],
     [{ trip: quickTrip, mine: [t(0.3, { problem: 'Fish Audio rejected the API key.' })], plain: null }, /rejected the API key/],
   ];
   for (const [input, want] of cases) assert.match(verdict({ door: t(0.2), ...input }), want);

@@ -20,7 +20,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `relay/worker.js`: Cloudflare Worker that passes Bleacher Report's feed through live. Deployed by hand in the owner's Cloudflare account; its address goes in `RELAY` in `news.js` and in the CSP (exact host, no wildcard). The saved copy is the fallback
 - `js/tools/live.js`: follows one game (ESPN `summary?event=`), polled every 12 seconds; `whatsNew` decides what is worth saying. No AI
 - `scripts/headlines.mjs`: run by `.github/workflows/headlines.yml` every 30 minutes; force-pushes Bleacher Report headlines to the one-commit `headlines` branch, since that feed sends no CORS header
-- `js/voice/`: `tts` (Fish queue and browser fallback), `speed` (the voice speed check), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
+- `js/voice/`: `tts` (Fish or Deepgram, speech queue, fallbacks), `speed` (the voice speed check), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
 - `js/storage/`: `settings` (localStorage), `db` (IndexedDB), `memory` (history, about me)
 - `js/net/endpoints.js`: where API requests go and with which credentials
@@ -30,6 +30,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - **Two AI providers**, chosen by key prefix in `js/ai/providers.js` (`gsk_` is Groq, anything else xAI). Never send a key to the other company. The setting is still called `grokKey`.
 - Groq: same Responses API at `api.groq.com/openai/v1`, without `store`, `include`, `prompt_cache_key` or `max_turns`. Search is `{type:'browser_search'}`, gpt-oss models only, and can't be combined with structured output. Free tier: 8K tokens a minute, so keep prompts, tools and history small. Docs: console.groq.com/docs (append `.md`).
 - Fish Audio: `POST /v1/tts`, engine in the `model` header, voice in `reference_id`. Reference: github.com/fishaudio/docs. An unknown engine name is silently billed as `s3-pro`.
+- Deepgram: `Authorization: Token`, voice in `?model=`. Aura voices use `POST /v1/speak`, Flux voices `/v2/speak`; both stream `linear16`. `/v1/projects` sends no CORS header, so the balance can't be shown. Docs: developers.deepgram.com (append `.md`).
 
 - **No made-up facts:** the model never writes a score (`describeGame` does), and live questions are shown only after `verifiedSearch` returns `searched: true`. Links or citation marks in a reply are not proof. Groq searches use `/chat/completions` because it documents `executed_tools`; its contents for `browser_search` are undocumented, and a missing record means refusing.
 - ESPN: `site.api.espn.com`, unofficial, no key. `dates` accepts a day or month; ranges return 400. Its bot filter gives headless Chromium a 403, so don't test it live with Playwright; use curl data.

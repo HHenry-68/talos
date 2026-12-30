@@ -1,15 +1,15 @@
-// Speaks sentences in order: Fish Audio first, Chrome's built-in voice if Fish fails.
+// Speaks sentences in order: the chosen service first, then the other one, then Chrome's built-in voice.
 import { settings } from '../storage/settings.js';
-import { endpoint, isReady } from '../net/endpoints.js';
+import { endpoint } from '../net/endpoints.js';
 import { errorFrom, ServiceError } from '../ai/grok.js';
 import { get, set } from '../storage/db.js';
 import { audioContext, makeAnalyser, meter } from './audio.js';
 
-const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows 5 at once)
+const PREFETCH = 2; // sentences requested ahead of the one playing (Fish allows 5 at once, Deepgram 15)
 
 const PATIENCE = { stock: 2500, reply: 4000 }; // ms of silence to allow before Chrome's voice takes over
 const late = (ms) => new Promise((resolve) => { setTimeout(resolve, ms, null); });
-const REST = 5 * 60000; // after Fish stalls, use Chrome's voice this long instead of waiting on every reply
+const REST = 5 * 60000; // how long to leave a service alone after it fails or stalls
 const RATE = 24000; // 16-bit mono samples a second
 
 // Audio that can be played while it is still arriving.
@@ -45,22 +45,62 @@ class Clip {
   }
 }
 
-// Resolves as soon as Fish starts sending audio; the rest keeps arriving in the background.
-export async function synthesize(text, signal, onDone, fishVoice = settings().fishVoice) {
-  const { fishModel } = settings();
-  const { url, headers } = await endpoint('fish', '/v1/tts');
+export const NAMES = { fish: 'Fish Audio', deepgram: 'Deepgram' };
+
+// The voice services to use, the chosen one first. Those without a key are left out.
+export function services() {
+  const { voiceService, fishKey, deepgramKey } = settings();
+  const ready = [fishKey && 'fish', deepgramKey && 'deepgram'].filter(Boolean);
+  return ready.sort((x, y) => (y === voiceService) - (x === voiceService));
+}
+
+const REQUESTS = {
+  fish: (text, voice = settings().fishVoice) => {
+    const { fishModel } = settings();
+    return {
+      path: '/v1/tts',
+      headers: { model: fishModel },
+      body: {
+        text, reference_id: voice || undefined, format: 'pcm', sample_rate: RATE,
+        latency: fishModel === 's3-pro' ? 'low' : 'balanced', chunk_length: 100, normalize: true,
+      },
+    };
+  },
+  // Aura voices are on v1 and Flux voices on v2.
+  deepgram: (text, voice = settings().deepgramVoice) => ({
+    path: `${voice.startsWith('flux-') ? '/v2/speak?' : '/v1/speak?container=none&'}${new URLSearchParams({ model: voice, encoding: 'linear16', sample_rate: RATE })}`,
+    body: { text },
+  }),
+};
+
+// Raw samples are asked for. If a WAV file comes back anyway, skip its header so it isn't heard as a click.
+function withoutHeader(bytes) {
+  const text = String.fromCharCode(...bytes.subarray(0, 200));
+  return text.startsWith('RIFF') && text.includes('data') ? bytes.subarray(text.indexOf('data') + 8) : bytes;
+}
+
+// Resolves as soon as the service starts sending audio; the rest keeps arriving in the background.
+export async function synthesize(text, signal, { service = services()[0] ?? 'fish', voice, onDone } = {}) {
+  try {
+    return await request(service, text, signal, voice, onDone);
+  } catch (error) {
+    error.service = service;
+    throw error;
+  }
+}
+
+async function request(service, text, signal, voice, onDone) {
+  const { path, headers: extra, body } = REQUESTS[service](text, voice);
+  const { url, headers } = await endpoint(service, path);
   let response;
   try {
     response = await fetch(url, {
       method: 'POST', signal,
-      headers: { ...headers, 'Content-Type': 'application/json', model: fishModel },
-      body: JSON.stringify({
-        text, reference_id: fishVoice || undefined, format: 'pcm', sample_rate: RATE,
-        latency: fishModel === 's3-pro' ? 'low' : 'balanced', chunk_length: 100, normalize: true,
-      }),
+      headers: { ...headers, 'Content-Type': 'application/json', ...extra },
+      body: JSON.stringify(body),
     });
   } catch (error) {
-    if (error.name === 'AbortError') throw error;
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error;
     throw new ServiceError(navigator.onLine ? 'unreachable' : 'offline');
   }
   if (!response.ok) throw await errorFrom(response);
@@ -68,7 +108,7 @@ export async function synthesize(text, signal, onDone, fishVoice = settings().fi
   const reader = response.body.getReader();
   const pull = async () => {
     try {
-      for (let part = await reader.read(); !part.done; part = await reader.read()) clip.add(part.value);
+      for (let part = await reader.read(), first = true; !part.done; part = await reader.read(), first = false) clip.add(first ? withoutHeader(part.value) : part.value);
     } catch { clip.cut = true; /* play what arrived */ } finally { clip.end(); }
     if (!clip.cut) onDone?.(clip);
   };
@@ -102,10 +142,10 @@ export async function playClip(clip, output, signal, onStart, onNode, lead = 0.0
 
 // Short stock phrases are kept on this device, so they play at once.
 const finished = async (clip) => { for (let i = 0; await clip.next(i); i++); };
-const recording = new Map(); // phrases on their way from Fish, by key
-async function stockClip(text) {
-  const { fishVoice, fishModel } = settings();
-  const key = `speech:${fishModel}:${fishVoice}:${text}`;
+const recording = new Map(); // phrases on their way, by key
+async function stockClip(text, service) {
+  const { fishVoice, fishModel, deepgramVoice } = settings();
+  const key = service === 'deepgram' ? `speech:${deepgramVoice}:${text}` : `speech:${fishModel}:${fishVoice}:${text}`;
   const saved = await get(key).catch(() => null);
   if (saved) {
     const clip = new Clip();
@@ -115,33 +155,35 @@ async function stockClip(text) {
   }
   // Never cancelled: interrupting Talos must not throw the recording away.
   if (!recording.has(key)) {
-    recording.set(key, synthesize(text, undefined, async (clip) => {
+    recording.set(key, synthesize(text, undefined, { service, onDone: async (clip) => {
       const audible = clip.chunks.some((chunk) => chunk.some((v) => Math.abs(v) > 0.01)); // never keep a silent one
       if (audible) await new Blob(clip.bytes).arrayBuffer().then((bytes) => set(key, bytes)).catch(() => {});
-    }).then((clip) => { finished(clip).then(() => recording.delete(key)); return clip; }).catch((error) => { recording.delete(key); throw error; }));
+    } }).then((clip) => { finished(clip).then(() => recording.delete(key)); return clip; }).catch((error) => { recording.delete(key); throw error; }));
   }
   return recording.get(key);
 }
 
-// Records stock phrases ahead of time, one after another. Each is requested from Fish once per voice.
+// Records stock phrases ahead of time, one after another. Each is requested once per voice.
 export async function prepare(lines) {
-  if (!(await isReady('fish'))) return;
+  const [service] = services();
+  if (!service) return;
   for (const line of lines) {
     try {
-      await finished(await stockClip(line));
+      await finished(await stockClip(line, service));
     } catch { return; } // it is tried again when needed
   }
 }
 
-const FISH_ERRORS = {
-  key: 'Fish Audio rejected the API key.',
-  credit: 'Fish Audio is out of credit.',
-  rate: 'Fish Audio is rate limiting requests.',
-  request: 'Fish Audio could not use that voice ID.',
-  unreachable: 'Fish Audio could not be reached from this browser.',
-  offline: 'No connection to Fish Audio.',
+const ERRORS = {
+  key: 'rejected the API key.',
+  credit: 'is out of credit.',
+  rate: 'is rate limiting requests.',
+  forbidden: 'would not allow that voice.',
+  request: 'could not use that voice.',
+  unreachable: 'could not be reached from this browser.',
+  offline: 'could not be reached. You seem to be offline.',
 };
-export const explainFish = (error) => FISH_ERRORS[error?.kind] ?? 'Fish Audio had a problem.';
+export const explainVoice = (error) => `${NAMES[error?.service] ?? 'The voice service'} ${ERRORS[error?.kind] ?? 'had a problem.'}`;
 
 export class Speaker {
   constructor({ onStart, onIdle, onNotice, onWaiting }) {
@@ -151,10 +193,13 @@ export class Speaker {
     this.running = false;
     this.open = false;
     this.synthLevel = 0;
-    this.restUntil = 0;
+    this.rested();
+    addEventListener('talos:settings', () => this.rested()); // a new key or voice gets a fresh start
   }
 
-  // Saved phrases still play in Fish's voice while Fish is resting.
+  rested() { this.restUntil = 0; this.avoid = {}; }
+
+  // Saved phrases still play in the usual voice while its service is resting.
   local(item) { return this.useFallback || (!item.stock && performance.now() < this.restUntil); }
 
   // Begin a reply. `say` may then be called as sentences arrive; `finish` marks the end.
@@ -202,9 +247,25 @@ export class Speaker {
     }
   }
 
+  // If the chosen service fails, the other one takes over when it has a key.
   async fetchAudio({ text, stock }, signal) {
-    if (!(await isReady('fish'))) throw new ServiceError('nokey');
-    return stock ? stockClip(text) : synthesize(text, signal);
+    const able = services();
+    if (!able.length) throw new ServiceError('nokey');
+    const rested = able.filter((service) => !(performance.now() < this.avoid[service]));
+    let problem;
+    for (const service of rested.length ? rested : able.slice(0, 1)) {
+      try {
+        return await (stock ? stockClip(text, service) : synthesize(text, signal, { service }));
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const known = performance.now() < this.avoid[service];
+        this.avoid[service] = performance.now() + REST;
+        const next = able.find((other) => other !== service && !(performance.now() < this.avoid[other]));
+        if (next && !known) this.onNotice?.(`${explainVoice(error)} Using ${NAMES[next]} for now.`);
+        problem = error;
+      }
+    }
+    throw problem;
   }
 
   async run(controller) {
@@ -221,19 +282,19 @@ export class Speaker {
           if (signal.aborted) return;
           if (!item.stock) {
             dispatchEvent(new CustomEvent('talos:voice', { detail: { ms: performance.now() - asked, gaveUp: !clip } }));
-            if (!clip) { // stay with one voice for the rest of this reply, and stop queueing at Fish
+            if (!clip) { // stay with one voice for the rest of this reply, and stop queueing
               this.useFallback = true;
               this.requests.abort();
               this.restUntil = performance.now() + REST;
-              this.onNotice?.("Fish Audio is slow right now. Using Chrome's voice for the next 5 minutes.");
+              this.onNotice?.(`${NAMES[services()[0]] ?? 'The voice service'} is slow right now. Using Chrome's voice for the next 5 minutes.`);
             }
           }
         } catch (error) {
           if (signal.aborted) return;
           this.useFallback = true;
           this.onNotice?.(error.kind === 'nokey'
-            ? "Using Chrome's voice until a Fish Audio key is added in Settings."
-            : `${explainFish(error)} Using Chrome's voice for now.`);
+            ? "Using Chrome's voice until a voice key is added in Settings."
+            : `${explainVoice(error)} Using Chrome's voice for now.`);
         }
       }
       if (signal.aborted) return;

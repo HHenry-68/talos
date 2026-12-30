@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.groq.com https://api.fish.audio https://site.api.espn.com https://raw.githubusercontent.com https://talos-news.henrymarkhamlin.workers.dev; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.x.ai https://api.groq.com https://api.fish.audio https://api.deepgram.com https://site.api.espn.com https://raw.githubusercontent.com https://talos-news.henrymarkhamlin.workers.dev; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#050200">
 <meta name="description" content="Talos, a personal voice and text assistant.">
@@ -89,12 +89,20 @@
       <button type="button" id="test-grok">Test key</button> <output id="grok-result"></output>
     </fieldset>
     <fieldset>
-      <legend>Voice: Fish Audio</legend>
+      <legend>Voice</legend>
+      <label>Talos speaks with<select name="voiceService"><option value="fish">Fish Audio</option><option value="deepgram">Deepgram</option></select></label>
+      <div data-voice="fish">
       <label>Fish API key<input name="fishKey" type="password" autocomplete="off" spellcheck="false"></label>
       <p class="hint">Create one at fish.audio/app/api-keys.</p>
       <label>Voice model ID<input name="fishVoice" type="text" spellcheck="false" autocomplete="off" placeholder="32-character ID, or paste the voice page link"></label>
       <label>Speech engine<select name="fishModel"><option value="s3-pro-free">S3 Pro, free tier</option><option value="s3-pro">S3 Pro, paid (fastest)</option><option value="s2.1-pro">S2.1 Pro, paid</option></select></label>
-      <button type="button" id="test-fish">Test voice</button> <output id="fish-result"></output>
+      </div>
+      <div data-voice="deepgram" hidden>
+      <label>Deepgram API key<input name="deepgramKey" type="password" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">Create one at console.deepgram.com. It is only sent to Deepgram.</p>
+      <label>Voice<select name="deepgramVoice"><optgroup label="Aura"><option value="aura-2-draco-en">Draco: British, warm, deep</option><option value="aura-2-zeus-en">Zeus: deep, smooth</option><option value="aura-2-jupiter-en">Jupiter: expressive, deep</option><option value="aura-2-pluto-en">Pluto: calm, smooth, deep</option><option value="aura-2-odysseus-en">Odysseus: calm, smooth</option><option value="aura-2-orpheus-en">Orpheus: clear, confident</option><option value="aura-2-apollo-en">Apollo: confident, casual</option><option value="aura-2-atlas-en">Atlas: upbeat, friendly</option><option value="aura-2-hyperion-en">Hyperion: Australian, warm</option></optgroup><optgroup label="Flux (newer, uses credit faster)"><option value="flux-warren-en">Warren: British</option><option value="flux-sean-en">Sean: British</option><option value="flux-jordan-en">Jordan: American</option><option value="flux-cole-en">Cole: American</option><option value="flux-cliff-en">Cliff: American</option><option value="flux-ross-en">Ross: Australian</option></optgroup></select></label>
+      </div>
+      <button type="button" id="test-voice">Test voice</button> <output id="voice-result"></output>
     </fieldset>
     <fieldset>
       <legend>Preferences</legend>

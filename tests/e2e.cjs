@@ -115,6 +115,17 @@ function tone() {
     if (fishDelay) await new Promise((resolve) => { setTimeout(resolve, fishDelay); });
     route.fulfill({ headers: { ...cors, 'content-type': 'audio/pcm' }, body: tone() });
   });
+  const deepgram = [];
+  let deepgramStatus = 200;
+  await context.route('https://api.deepgram.com/**', (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const { authorization } = request.headers();
+    if (!authorization) return route.fulfill({ status: 401, headers: cors, json: { err_code: 'INVALID_AUTH', err_msg: 'Invalid credentials.' } });
+    deepgram.push({ url: new URL(request.url()), authorization, text: request.postDataJSON().text });
+    if (deepgramStatus !== 200) return route.fulfill({ status: deepgramStatus, headers: cors, json: { err_code: 'ASR_PAYMENT_REQUIRED', err_msg: 'Project does not have enough credits.' } });
+    route.fulfill({ headers: { ...cors, 'content-type': 'audio/l16;rate=24000' }, body: tone() });
+  });
   const state = (want) => page.waitForFunction((s) => document.getElementById('stage').dataset.state === s, want, { timeout: 12000 });
   const say = async (text) => { await page.fill('#prompt', text); await page.press('#prompt', 'Enter'); };
   const only = process.argv[2];
@@ -237,6 +248,50 @@ function tone() {
     await page.waitForFunction(() => document.getElementById('toasts').textContent.includes('rejected the API key'));
     await state('idle');
     fishStatus = 200;
+  }, 'chat');
+
+  await step('speaks with Deepgram when chosen, and falls back to Fish when its credit runs out', async () => {
+    const dialog = async (fill) => { await page.click('#settings-btn'); await page.waitForSelector('#settings[open]'); await fill(); };
+    const pick = (name, value) => page.selectOption(`[name=${name}]`, value);
+    await dialog(async () => {
+      assert.equal(await page.isVisible('[name=deepgramKey]'), false);
+      await pick('voiceService', 'deepgram');
+      assert.equal(await page.isVisible('[name=fishKey]'), false);
+      await page.click('#test-voice');
+      await page.waitForFunction(() => document.getElementById('voice-result').textContent === 'Paste your Deepgram key first.');
+      await page.fill('[name=deepgramKey]', 'test-dg');
+      await page.click('#test-voice');
+      await page.waitForFunction(() => document.getElementById('voice-result').textContent === 'Voice works.');
+      await page.screenshot({ path: path.join(shots, 'deepgram.png') });
+      const sent = deepgram.at(-1);
+      assert.equal(sent.authorization, 'Token test-dg');
+      assert.equal(sent.url.pathname, '/v1/speak');
+      assert.deepEqual(Object.fromEntries(sent.url.searchParams), { container: 'none', model: 'aura-2-draco-en', encoding: 'linear16', sample_rate: '24000' });
+      await pick('deepgramVoice', 'flux-warren-en');
+      await page.click('#settings-form [value=save]');
+    });
+    const before = fish.length;
+    script = [answer('Hello from Deepgram.'), answer('Still talking.'), answer('And again.')];
+    await say('Hello');
+    await state('speaking');
+    assert.equal(deepgram.at(-1).text, 'Hello from Deepgram.');
+    assert.equal(deepgram.at(-1).url.pathname, '/v2/speak');
+    assert.equal(fish.length, before, 'Fish is left alone');
+    await state('idle');
+    deepgramStatus = 402;
+    await say('Hello');
+    await state('speaking');
+    assert.match(await page.textContent('#toasts'), /Deepgram is out of credit. Using Fish Audio for now/);
+    assert.equal(fish.at(-1).body.text, 'Still talking.');
+    await state('idle');
+    const asked = deepgram.length;
+    await say('Hello');
+    await state('speaking');
+    assert.equal(fish.at(-1).body.text, 'And again.');
+    assert.equal(deepgram.filter((d, i) => i >= asked && d.text === 'And again.').length, 0, 'and Deepgram rests');
+    await state('idle');
+    deepgramStatus = 200;
+    await dialog(async () => { await pick('voiceService', 'fish'); await page.click('#settings-form [value=save]'); });
   }, 'chat');
 
   await step('explains API errors in character', async () => {
