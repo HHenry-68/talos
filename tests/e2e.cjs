@@ -135,7 +135,7 @@ function tone() {
     script = [searched('The council approved the plan on Sunday. [[1]](https://www.espn.com/nfl/recap) That covers **three** districts, and the mayor did most of the work.\n\n- Next: a vote\n- Starts: 8:20 PM', [{ type: 'url_citation', url: 'https://www.espn.com/nfl/recap', title: '1' }])];
     await say('What is the latest news on the city plan?');
     await state('speaking');
-    await page.waitForSelector('.chips a');
+    await page.waitForSelector('.win:not(:has(#log)) .chips a');
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(shots, 'chat.png') });
     assert.equal(await page.textContent('.chips a'), 'espn.com');
@@ -205,8 +205,8 @@ function tone() {
 
   await step('timers fire with an alert', async () => {
     await page.evaluate(async () => { const { addAlarm } = await import('./js/tools/alarms.js'); await addAlarm('timer', 'Tea', Date.now() + 1200); });
-    await page.waitForFunction(() => document.querySelector('.toast.alarm')?.textContent.includes("Time's up: Tea"));
-    await page.click('.toast.alarm button');
+    await page.waitForFunction(() => document.querySelector('.win.alert')?.textContent.includes("Time's up: Tea"));
+    await page.click('.win.alert [aria-label=Close]');
     await page.waitForTimeout(3500);
     await state('idle');
   }, 'chat');
@@ -236,7 +236,7 @@ function tone() {
     for (const [status, error, want] of [[401, 'Unauthorized', 'turned down that API key'], [429, 'Too many requests', 'rate limited'], [400, 'Incorrect API key provided', 'turned down that API key']]) {
       script = [{ status, error }];
       await say('Hello');
-      await page.waitForFunction((w) => [...document.querySelectorAll('.msg.error')].at(-1)?.textContent.includes(w), want);
+      await page.waitForFunction((w) => [...document.querySelectorAll('#log .msg.error')].at(-1)?.textContent.includes(w), want);
     }
     await state('idle');
   }, 'chat');
@@ -259,8 +259,8 @@ function tone() {
     ];
     fish.length = 0;
     await say('Add a task to call Sam');
-    await page.waitForFunction(() => document.querySelectorAll('.msg:last-child .chips a').length === 2);
-    const text = await page.textContent('.msg:last-child');
+    await page.waitForFunction(() => document.querySelectorAll('#log .msg:last-child .chips a').length === 2);
+    const text = await page.textContent('#log .msg:last-child');
     assert.doesNotMatch(text, /\u3010|Sources/);
     await state('idle');
     assert.equal(fish.map((f) => f.body.text).join(' '), 'Done, and he is a top-notch caller.');
@@ -278,31 +278,32 @@ function tone() {
       ...content.match(/[\s\S]{1,7}/g).map((c) => ({ content: c })),
     ].map((delta) => `data: ${JSON.stringify({ choices: [{ index: 0, delta }] })}\n\n`).join('') + 'data: [DONE]\n\n');
     script = [found('Here you go:\n```json\n' + JSON.stringify({ world: ['X', 'Y', 'Z'] }) + '\n```', ['https://apnews.com/a'])];
-    await page.click('[data-hotspot=worldPanel]');
+    await page.evaluate(() => { const b = document.querySelector('[data-open=world]'); if (b.getAttribute('aria-pressed') === 'false') b.click(); });
+    await page.click('[data-action=world]');
     await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Z');
     assert.equal(groq.at(-1).url, 'https://api.groq.com/openai/v1/chat/completions');
     assert.equal(groq.at(-1).body.tool_choice, 'required');
 
     script = [found('Rates held steady, [says AP](https://made-up.example/x).', ['https://apnews.com/rates'])];
     await say('Latest news on interest rates?');
-    await page.waitForFunction(() => document.querySelector('.msg:last-child .chips a')?.href === 'https://apnews.com/rates');
-    assert.equal(await page.locator('.msg:last-child a[href*="made-up"]').count(), 0, 'invented links are dropped');
+    await page.waitForFunction(() => document.querySelector('#log .msg:last-child .chips a')?.href === 'https://apnews.com/rates');
+    assert.equal(await page.locator('#log .msg:last-child a[href*="made-up"]').count(), 0, 'invented links are dropped');
     await state('idle');
     script = [found('Rates rose. Sources: [AP](https://apnews.com/fake)\u30101\u2020L1\u3011')];
     await say('Any news today?');
-    await page.waitForFunction(() => document.querySelector('.msg:last-child').textContent.includes("I won't guess"));
+    await page.waitForFunction(() => document.querySelector('#log .msg:last-child').textContent.includes("I won't guess"));
     await state('idle');
 
     script = [{ status: 429, error: 'Rate limit reached. Please try again in 7m12s.' }];
     await say('Again');
-    await page.waitForFunction(() => document.querySelector('.msg.error:last-child')?.textContent.includes('about 8 minutes'));
+    await page.waitForFunction(() => document.querySelector('#log .msg.error:last-child')?.textContent.includes('about 8 minutes'));
     assert.equal(grok.length, before, 'nothing goes to xAI');
   }, 'chat');
 
   await step('model output cannot inject HTML or script links', async () => {
     script = [answer('<img src=x onerror=alert(1)> [click](javascript:alert(1)) done.')];
     await say('Try it');
-    await page.waitForFunction(() => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent.includes('done.'));
+    await page.waitForFunction(() => [...document.querySelectorAll('#log .msg.assistant')].at(-1)?.textContent.includes('done.'));
     assert.equal(await page.locator('#log img').count(), 0);
     assert.equal(await page.locator('#log a[href^=javascript]').count(), 0);
     await state('idle');
@@ -316,13 +317,14 @@ function tone() {
     assert.equal(await text('predictionLabel'), 'Bengals to beat Colts');
     assert.match(await text('insight'), /^Packers-Bears Tackle/);
     script = [searched(JSON.stringify({ world: ['One', 'Two', 'Three'] }))];
-    await page.click('[data-hotspot=worldPanel]');
+    await page.evaluate(() => { const b = document.querySelector('[data-open=world]'); if (b.getAttribute('aria-pressed') === 'false') b.click(); });
+    await page.click('[data-action=world]');
     await page.waitForFunction(() => document.querySelector('[data-region=world2]').textContent === 'Three');
     await page.screenshot({ path: path.join(shots, 'panels.png') });
   }, 'interface');
 
-  const last = () => page.evaluate(() => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent ?? '');
-  const lastIs = (part) => page.waitForFunction((p) => [...document.querySelectorAll('.msg.assistant')].at(-1)?.textContent.includes(p), part);
+  const last = () => page.evaluate(() => [...document.querySelectorAll('#log .msg.assistant')].at(-1)?.textContent ?? '');
+  const lastIs = (part) => page.waitForFunction((p) => [...document.querySelectorAll('#log .msg.assistant')].at(-1)?.textContent.includes(p), part);
   await step('never invents a score', async () => {
     // The exact failure reported: a made-up final for a game that has not been played.
     const asked = grok.length;
@@ -377,7 +379,7 @@ function tone() {
     gameFeed.scoringPlays.push({ id: 'p1', team: { id: '4' }, scoringType: { displayName: 'Touchdown' }, text: "Ja'Marr Chase 20 Yd pass from Joe Burrow (Evan McPherson Kick)" });
     await page.clock.runFor(14000);
     await lastIs("Touchdown, Bengals. Ja'Marr Chase 20 yard pass from Joe Burrow. The Bengals lead the Colts 7-0 with 8:02 left in the first quarter.");
-    assert.match(await page.textContent('[data-region^=process]'), /CIN 7, IND 0/);
+    assert.match(await page.textContent('[data-panel=active]'), /CIN 7, IND 0/);
     await state('idle');
     assert.ok(fish.length > spoken);
     await say("What's the score?");
@@ -399,9 +401,74 @@ function tone() {
     await lastIs('ESPN, 2 hours ago: Steelers rule out TE Pat Freiermuth');
     assert.match(await last(), /Bleacher Report, \d+ minutes ago: Live from the relay/);
     assert.doesNotMatch(await last(), /Bad link/);
-    await page.waitForFunction(() => document.querySelectorAll('.msg:last-child .chips a').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('#log .msg:last-child .chips a').length === 2);
     assert.equal(grok.length, asked);
     await state('idle');
+  }, 'interface');
+
+  await step('windows move, resize, slide away and come back', async () => {
+    await page.click('#clear');
+    await page.waitForFunction(() => !document.querySelector('.win:not([hidden])'));
+    script = [answer('First answer.'), answer('Second answer here.')];
+    await say('Window one');
+    await lastIs('First answer.');
+    await state('idle');
+    await say('Window two');
+    await lastIs('Second answer here.');
+    await state('idle');
+    const win = (title) => page.locator('.win', { has: page.locator('.win-title', { hasText: title }) });
+    const one = win('Window one');
+    const box = (w) => w.boundingBox();
+    const area = await page.locator('#area').boundingBox();
+    const [a, b] = [await box(one), await box(win('Window two'))];
+    assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, 'replies do not cover each other');
+    await page.screenshot({ path: path.join(shots, 'windows.png') });
+
+    const drag = async (from, dx, dy, steps = 12, wait = 120) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + dx, from.y + dy, { steps });
+      await page.waitForTimeout(wait);
+      await page.mouse.move(from.x + dx + 1, from.y + dy);
+      await page.mouse.up();
+      await page.waitForTimeout(350);
+    };
+    const near = (x, y, what) => assert.ok(Math.abs(x - y) < 4, `${what}: ${x} and ${y}`);
+    const head = async (w) => { const at = await box(w); return { x: at.x + 40, y: at.y + 12 }; };
+    await drag(await head(one), 60, 90);
+    const moved = await box(one);
+    near(moved.x, a.x + 61, 'x'); near(moved.y, a.y + 90, 'y');
+    await drag({ x: moved.x + moved.width - 5, y: moved.y + moved.height - 5 }, 70, 50);
+    const sized = await box(one);
+    near(sized.width, moved.width + 71, 'width'); near(sized.height, moved.height + 50, 'height');
+    await drag(await head(one), 0, -400, 12);
+    assert.ok(!(await one.isVisible()), 'dragging off the top slides it away');
+    await page.click('.chip:has-text("Window one")');
+    await page.waitForTimeout(250);
+    const back = await box(one);
+    near(back.x, sized.x, 'comes back to x'); near(back.width, sized.width, 'keeps its size');
+    await drag(await head(one), -(back.x - area.x) - 30, 0); // only a little over the edge: stays
+    near((await box(one)).x, area.x, 'stops at the edge');
+
+    await page.click('[data-open=sports]');
+    await drag(await head(win('Sports')), -120, 60);
+    const sports = await box(win('Sports'));
+    await page.click('#tidy');
+    const all = await page.locator('.win:visible').evaluateAll((nodes) => nodes.map((n) => { const q = n.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom]; }));
+    assert.equal(all.length, 3);
+    for (const p of all) for (const q of all) if (p !== q) assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], 'tidy leaves no overlap');
+    await page.screenshot({ path: path.join(shots, 'tidy.png') });
+    await one.locator('[aria-label=Close]').click();
+    await page.waitForTimeout(350);
+    assert.equal(await one.count(), 0);
+    assert.match(await page.textContent('#log'), /First answer/, 'closed replies stay in the history');
+    assert.ok(sports.x > area.x);
+    const before = await box(win('Sports'));
+    await page.reload();
+    await page.waitForSelector('[data-panel=sports]');
+    await page.waitForTimeout(400);
+    near((await box(win('Sports'))).x, before.x, 'panels are remembered after a reload');
+    await page.waitForFunction(() => document.querySelector('#log')?.textContent.includes('First answer'));
   }, 'interface');
 
   await step('refuses when nothing was searched', async () => {
@@ -413,19 +480,18 @@ function tone() {
     scoreboardUp = false;
     script = [call('get_scores', { league: 'nfl', when: 'recent' }), answer('Bengals 28, Colts 17.')];
     await say('What was the latest NFL score?');
-    await page.waitForFunction(() => [...document.querySelectorAll('.msg.assistant')].filter((n) => n.textContent.includes("I won't guess")).length === 2);
+    await page.waitForFunction(() => [...document.querySelectorAll('#log .msg.assistant')].filter((n) => n.textContent.includes("I won't guess")).length === 2);
     scoreboardUp = true;
     await state('idle');
   }, 'interface');
 
-  await step('keyboard: / focuses the input; drawer opens', async () => {
-    await page.click('#photo', { position: { x: 683, y: 160 }, force: true });
-    await page.evaluate(() => document.activeElement.blur());
+  await step('keyboard: / focuses the input; notes open', async () => {
+        await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press('/');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'prompt');
-    await page.click('[data-hotspot=memoryIcon]');
-    await page.waitForSelector('#drawer[open] .items li');
-    await page.click('#drawer-close');
+    await page.click('[data-open=notes]');
+    await page.waitForSelector('[data-panel=notes] .items li');
+    await page.click('[data-open=notes]');
   }, 'interface');
 
   const hear = (text, final) => page.evaluate(([t, f]) => window.recognizers.filter((r) => r.live).at(-1).hear(t, f), [text, final]);
@@ -439,7 +505,7 @@ function tone() {
     await page.waitForTimeout(400);
     await hear('what time is it', true);
     await page.keyboard.up('Space');
-    await page.waitForFunction(() => [...document.querySelectorAll('.msg.user')].at(-1).textContent === 'what time is it');
+    await page.waitForFunction(() => [...document.querySelectorAll('#log .msg.user')].at(-1).textContent === 'what time is it');
     await state('speaking');
     await state('idle');
   }, 'interface');
@@ -454,7 +520,7 @@ function tone() {
     await hear('hey Talos', false);
     await state('listening');
     await hear('hey Talos what is new', true);
-    await page.waitForFunction(() => [...document.querySelectorAll('.msg.assistant')].at(-1).textContent === 'Second answer.');
+    await page.waitForFunction(() => [...document.querySelectorAll('#log .msg.assistant')].at(-1).textContent === 'Second answer.');
     await state('idle');
     await page.click('#wake-btn');
   }, 'interface');
@@ -466,14 +532,14 @@ function tone() {
     await context.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => document.querySelector('[data-region=online]')?.textContent === 'OFFLINE');
-    assert.ok(await page.locator('.msg.user').count() >= 2);
+    assert.ok(await page.locator('#log .msg.user').count() >= 2);
     await context.setOffline(false);
   }, 'interface');
 
   await step('portrait layout keeps the core and input on screen', async () => {
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.waitForTimeout(400);
-    for (const id of ['#composer', '#toolbar', '[data-hotspot=core]', '[data-hotspot=send]', '[data-hotspot=mic]']) {
+    for (const id of ['#composer', '#toolbar', '[data-hotspot=core]', '[data-hotspot=send]', '[data-hotspot=mic]', '#desk']) {
       const box = await page.locator(id).boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= 768, `${id} ${JSON.stringify(box)}`);
     }

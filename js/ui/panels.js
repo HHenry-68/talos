@@ -1,4 +1,4 @@
-// Live content for the photo's side panels.
+// Live content for the sports, news, activity and system windows.
 import { el } from './stage.js';
 import { all, get } from '../storage/db.js';
 import { aboutMe, history } from '../storage/memory.js';
@@ -36,7 +36,9 @@ function ago(ms) {
 }
 
 export class Panels {
-  constructor(animation) {
+  constructor(animation, onBusy = () => {}) {
+    this.onBusy = onBusy; // a timer or game has started
+    this.busy = null;
     this.animation = animation;
     this.opened = Date.now();
     this.latency = 0;
@@ -92,15 +94,18 @@ export class Panels {
     }));
     const game = following();
     if (game) rows.unshift({ label: game.label, value: game.state === 'live' ? game.detail : 'soon', progress: 0 });
+    if (this.busy !== null && rows.length > this.busy) this.onBusy();
+    this.busy = rows.length;
     const today = new Date().toLocaleDateString('en-CA');
     for (const task of this.tasks) {
       rows.push({ label: task.title, value: task.due ? (task.due < today ? 'late' : task.due === today ? 'today' : task.due.slice(5)) : 'to do', progress: 0 });
     }
-    const extra = rows.length - 3;
-    if (extra > 0) rows.splice(2, rows.length, { label: `${extra + 1} more`, value: '', progress: 0 });
+    const extra = rows.length - 5;
+    if (extra > 0) rows.splice(4, rows.length, { label: `${extra + 1} more`, value: '', progress: 0 });
     if (!rows.length) rows.push({ label: 'No timers or tasks', value: '', progress: 0 });
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const row = rows[i];
+      el[`process${i}`].hidden = !row;
       if (!row) { el[`process${i}`].replaceChildren(); continue; }
       const meter = span('', 'meter');
       meter.style.setProperty('--p', row.progress);
@@ -123,7 +128,7 @@ export class Panels {
   }
 
   feeds(feeds, busy = false) {
-    const wait = busy ? 'Searching…' : 'Tap to update';
+    const wait = busy ? 'Searching…' : 'Press Update for headlines';
     for (let i = 0; i < 3; i++) {
       el[`world${i}`].replaceChildren(span(feeds?.world[i] ?? (i ? '' : wait)));
     }
@@ -132,7 +137,7 @@ export class Panels {
   sports(sports) {
     for (let i = 0; i < 3; i++) {
       const game = sports?.games[i];
-      el[`sports${i}`].replaceChildren(span(game?.title ?? (i ? '' : 'Tap to load scores')), span(game?.detail ?? '', 'line dim'));
+      el[`sports${i}`].replaceChildren(span(game?.title ?? (i ? '' : 'Loading scores…')), span(game?.detail ?? '', 'line dim'));
     }
     const waiting = sports ? '' : 'Loading…';
     el.insight.textContent = sports?.headline || waiting || 'No recent headline';

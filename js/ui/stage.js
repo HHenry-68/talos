@@ -11,19 +11,12 @@ export function buildStage() {
   const stage = document.getElementById('stage');
   place(document.getElementById('fx'), CANVAS);
 
-  const panels = document.getElementById('panels');
+  for (const node of document.querySelectorAll('[data-region]')) el[node.dataset.region] = node;
   for (const [name, box] of Object.entries(REGIONS)) {
-    let node = document.querySelector(`[data-region="${name}"]`);
-    if (!node) {
-      node = document.createElement('div');
-      node.dataset.region = name;
-      panels.append(node);
-    }
+    const node = el[name];
     node.classList.add('region');
     if (box.mask) node.classList.add('mask');
-    if (box.warm) node.classList.add('warm');
     place(node, box);
-    el[name] = node;
   }
 
   const spots = document.getElementById('hotspots');

@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-<link rel="preload" as="image" href="assets/interface.webp">
+<link rel="preload" as="image" href="assets/workspace.webp">
 <link rel="preconnect" href="https://api.fish.audio" crossorigin>
 <link rel="preconnect" href="https://site.api.espn.com" crossorigin>
 <link rel="stylesheet" href="styles.css">
@@ -19,21 +19,43 @@
 </head>
 <body>
 <main id="stage" data-state="idle">
-  <img id="photo" src="assets/interface.webp" width="1672" height="941" alt="" draggable="false">
+  <img id="photo" src="assets/workspace.webp" width="1672" height="941" alt="" draggable="false">
   <canvas id="fx" aria-hidden="true"></canvas>
   <div id="scan" aria-hidden="true"></div>
-  <div id="panels">
-    <div data-region="coreStatus" role="status" aria-live="polite">STANDING BY</div>
-  </div>
+  <div data-region="topline"><span data-region="online" role="status"></span><span data-region="date"></span><span data-region="time"></span></div>
+  <div data-region="coreStatus" role="status" aria-live="polite">STANDING BY</div>
   <div id="hotspots"></div>
+  <div data-region="quick" id="quick"><button type="button" data-action="search">Search</button><button type="button" data-action="analyze">Analyze</button><button type="button" data-action="strategy">Strategy</button></div>
 
-  <section data-region="chat" id="chat" hidden aria-label="Conversation">
-    <div id="chat-bar">
-      <button type="button" id="chat-expand" aria-expanded="false">Expand</button>
-      <button type="button" id="chat-hide">Hide</button>
+  <div data-region="desk" id="desk">
+    <div id="area">
+      <p id="empty">Ask me something and the answer opens here.</p>
+      <div data-panel="sports" data-title="Sports">
+        <div class="games"><div class="game" data-region="sports0"></div><div class="game" data-region="sports1"></div><div class="game" data-region="sports2"></div></div>
+        <p data-region="insight"></p>
+        <div class="odds"><span data-region="predictionLabel"></span><b data-region="predictionValue"></b></div>
+        <div class="foot"><span data-region="sportsStamp"></span><button type="button" data-action="sports">Update</button></div>
+      </div>
+      <div data-panel="world" data-title="World news"><div data-region="world0"></div><div data-region="world1"></div><div data-region="world2"></div><div class="foot"><span>Uses one AI search</span><button type="button" data-action="world">Update</button></div></div>
+      <div data-panel="active" data-title="Active now"><div data-region="process0"></div><div data-region="process1"></div><div data-region="process2"></div><div data-region="process3"></div><div data-region="process4"></div></div>
+      <div data-panel="system" data-title="System">
+        <div data-region="statusLines"></div>
+        <div data-region="perf0"></div><div data-region="perf1"></div><div data-region="perf2"></div>
+        <div class="score"><span>Animation</span><b data-region="perfScore"></b></div>
+        <div data-region="memory"></div>
+      </div>
+      <div data-panel="tasks" data-title="Tasks and timers"></div>
+      <div data-panel="notes" data-title="Notes"></div>
+      <div data-panel="memory" data-title="Memory"></div>
+      <div data-panel="history" data-title="Conversation history" id="log" role="log" aria-live="off" tabindex="0"></div>
     </div>
-    <div id="log" role="log" aria-live="off" tabindex="0"></div>
-  </section>
+    <div id="dock">
+      <div id="openers"><button type="button" data-open="sports" aria-pressed="false">Sports</button><button type="button" data-open="world" aria-pressed="false">News</button><button type="button" data-open="active" aria-pressed="false">Active</button><button type="button" data-open="tasks" aria-pressed="false">Tasks</button><button type="button" data-open="notes" aria-pressed="false">Notes</button><button type="button" data-open="memory" aria-pressed="false">Memory</button><button type="button" data-open="history" aria-pressed="false">History</button><button type="button" data-open="system" aria-pressed="false">System</button></div>
+      <div id="tray" role="group" aria-label="Tucked away"></div>
+      <button type="button" id="tidy" title="Arrange the open windows in a grid">Tidy</button>
+      <button type="button" id="clear" title="Slide every window away">Clear</button>
+    </div>
+  </div>
 
   <form data-region="input" id="composer" autocomplete="off">
     <label for="prompt">TALOS:</label>
@@ -82,16 +104,6 @@
     </fieldset>
     <div class="actions"><button type="button" class="quiet" id="settings-cancel">Cancel</button><button type="submit" value="save" class="primary">Save</button></div>
   </form>
-</dialog>
-
-<dialog id="drawer" aria-label="Tasks, notes and memory">
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="tasks">Tasks</button>
-    <button type="button" role="tab" data-tab="notes">Notes</button>
-    <button type="button" role="tab" data-tab="memory">Memory</button>
-    <button type="button" id="drawer-close" class="quiet">Close</button>
-  </div>
-  <div id="drawer-body"></div>
 </dialog>
 </body>
 </html>

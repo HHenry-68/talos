@@ -1,4 +1,4 @@
-// Tasks, notes and memory, editable by hand.
+// The tasks, notes and memory windows, editable by hand.
 import { all, put, remove, wipe } from '../storage/db.js';
 import { aboutMe, setAboutMe, ABOUT_LIMIT } from '../storage/memory.js';
 import { clearSettings } from '../storage/settings.js';
@@ -6,9 +6,8 @@ import { activeAlarms } from '../tools/alarms.js';
 import { following, unfollow } from '../tools/live.js';
 import { countdown } from './panels.js';
 
-const dialog = document.getElementById('drawer');
-const body = document.getElementById('drawer-body');
-let tab = 'tasks';
+const bodyOf = (name) => document.querySelector(`[data-panel=${name}]`);
+const isOpen = (name) => !bodyOf(name).closest('.win').hidden;
 let onForget = () => {};
 
 const make = (tag, props = {}, ...children) => {
@@ -34,7 +33,7 @@ const views = {
     const tasks = (await all('tasks')).sort((a, b) => a.done - b.done || a.id - b.id);
     const list = make('ul', { className: 'items' });
     const game = following();
-    if (game) list.append(make('li', {}, make('span', { textContent: `Following: ${game.label} (${game.detail})` }), button('Stop', async () => { await unfollow(); render(); })));
+    if (game) list.append(make('li', {}, make('span', { textContent: `Following: ${game.label} (${game.detail})` }), button('Stop', async () => { await unfollow(); render('tasks'); })));
     for (const alarm of activeAlarms()) {
       list.append(make('li', {}, make('span', { textContent: `${alarm.label} (${countdown(alarm.due - Date.now())} left)` }), button('Cancel', () => remove('alarms', alarm.id))));
     }
@@ -66,7 +65,7 @@ const views = {
       await wipe();
       if (keys) clearSettings();
       onForget();
-      dialog.close();
+      render('memory');
     }, 'danger');
     return [
       make('label', {}, 'About me: Talos reads this before every reply', area),
@@ -75,23 +74,17 @@ const views = {
   },
 };
 
-async function render() {
-  for (const node of dialog.querySelectorAll('[data-tab]')) node.setAttribute('aria-selected', node.dataset.tab === tab);
-  body.replaceChildren(...(await views[tab]()));
-}
-
-export function openDrawer(name) {
-  tab = name;
-  render();
-  if (!dialog.open) dialog.showModal();
+async function render(name) {
+  bodyOf(name).replaceChildren(...(await views[name]()));
 }
 
 export function initDrawer(forgetCallback) {
   onForget = forgetCallback;
-  document.getElementById('drawer-close').onclick = () => dialog.close();
-  for (const node of dialog.querySelectorAll('[data-tab]')) node.onclick = () => openDrawer(node.dataset.tab);
-  addEventListener('talos:data', (event) => {
-    // The memory tab holds unsaved typing, so only lists redraw themselves.
-    if (dialog.open && tab !== 'memory' && event.detail !== 'kv') render();
+  for (const name of Object.keys(views)) if (isOpen(name)) render(name);
+  addEventListener('talos:panel', ({ detail }) => { if (views[detail]) render(detail); });
+  addEventListener('talos:data', ({ detail }) => {
+    // The memory window may hold unsaved typing, so only lists redraw themselves.
+    if (isOpen('tasks') && ['tasks', 'alarms'].includes(detail)) render('tasks');
+    if (isOpen('notes') && detail === 'notes') render('notes');
   });
 }

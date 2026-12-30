@@ -1,9 +1,10 @@
 import { buildStage, el } from './ui/stage.js';
 import { Animation } from './ui/animation.js';
 import { Chat } from './ui/chat.js';
+import { Desk } from './ui/windows.js';
 import { Panels } from './ui/panels.js';
 import { initSettings, openSettings } from './ui/settings-panel.js';
-import { initDrawer, openDrawer } from './ui/drawer.js';
+import { initDrawer } from './ui/drawer.js';
 import { settings, saveSettings } from './storage/settings.js';
 import { history } from './storage/memory.js';
 import { get } from './storage/db.js';
@@ -24,8 +25,9 @@ const $ = (id) => document.getElementById(id);
 const stage = buildStage();
 const prompt = $('prompt');
 const animation = new Animation($('fx'));
-const chat = new Chat();
-const panels = new Panels(animation);
+const desk = new Desk();
+const chat = new Chat(desk);
+const panels = new Panels(animation, () => desk.open('active'));
 let activity = LABELS.thinking; // what to show while an answer is on its way
 let turn = null; // AbortController for the request in flight
 
@@ -36,12 +38,12 @@ function setState(state, source = null, label = LABELS[state]) {
   animation.setSource(source);
 }
 
-function toast(message, { alarm = false, ms = 6000 } = {}) {
-  const node = Object.assign(document.createElement('div'), { className: `toast${alarm ? ' alarm' : ''}` });
+function toast(message, { ms = 6000 } = {}) {
+  const node = Object.assign(document.createElement('div'), { className: 'toast' });
   const close = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Dismiss', onclick: () => node.remove() });
   node.append(message, close);
   $('toasts').append(node);
-  if (!alarm) setTimeout(() => node.remove(), ms);
+  setTimeout(() => node.remove(), ms);
 }
 
 const speaker = new Speaker({
@@ -85,9 +87,7 @@ async function send(text) {
   }
 
   const mine = (turn = new AbortController());
-  chat.show();
-  chat.add('user', text);
-  const view = chat.stream();
+  const view = chat.turn(text);
   activity = LABELS.thinking;
   setState('thinking');
   const aloud = settings().voiceOn;
@@ -112,6 +112,7 @@ async function send(text) {
       onActivity(type) {
         if (turn !== mine) return;
         activity = /search|browser|custom_tool/.test(type) ? 'SEARCHING' : LABELS.thinking;
+        view.note(activity === LABELS.thinking ? 'Thinking…' : 'Searching…');
         if (stage.dataset.state === 'thinking') setState('thinking', null, activity);
       },
     });
@@ -122,10 +123,9 @@ async function send(text) {
     if (aloud) { splitter.end(); speaker.finish(); }
     else setState('idle');
   } catch (error) {
-    view.discard();
-    if (mine.signal.aborted || error.name === 'AbortError') return;
+    if (mine.signal.aborted || error.name === 'AbortError') return view.discard();
     turn = null;
-    chat.add('error', explain(error));
+    view.fail(explain(error));
     speaker.stop();
     setState('idle');
   }
@@ -160,13 +160,11 @@ const actions = {
   search: () => fill('Search the web for '),
   analyze: () => fill('Analyze the matchup: '),
   strategy: () => fill('Give me fantasy football strategy for '),
-  control: openSettings,
-  memoryIcon: () => openDrawer('notes'),
-  memoryPanel: () => openDrawer('memory'),
-  tasksPanel: () => openDrawer('tasks'),
-  worldPanel: updateFeeds, sportsPanel: updateSports, insightPanel: updateSports, predictionPanel: updateSports,
+  world: updateFeeds,
+  sports: updateSports,
 };
 $('hotspots').addEventListener('click', (event) => actions[event.target.dataset.hotspot]?.());
+stage.addEventListener('click', (event) => actions[event.target.closest('[data-action]')?.dataset.action]?.());
 
 function submit() {
   const text = prompt.value;
@@ -192,7 +190,7 @@ document.addEventListener('visibilitychange', () => (document.hidden ? mic.pause
 
 // Space = talk (tap to toggle, or hold), Esc = stop, / = type.
 let spaceDown = 0;
-const typing = (event) => event.target.closest?.('input, textarea, select, button, a, dialog');
+const typing = (event) => event.target.closest?.('input, textarea, select, button, a, dialog, .win-head');
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !document.querySelector('dialog[open]')) return stopAll();
   if (event.ctrlKey || event.altKey || event.metaKey || typing(event)) return;
@@ -223,7 +221,7 @@ setState('idle');
 
 startAlarms((alarm, late) => {
   const line = late ? `While I was away: ${alarm.label}` : alarm.kind === 'timer' ? `Time's up: ${alarm.label}` : `Reminder: ${alarm.label}`;
-  toast(line, { alarm: true });
+  chat.tell(alarm.kind === 'timer' ? 'Timer' : 'Reminder', line, { alert: true });
   notify('Talos', line);
   chime();
   if (settings().voiceOn && !late && !turn && !speaker.busy && stage.dataset.state === 'idle') {
@@ -241,8 +239,7 @@ const waiting = [];
 function sayUpdates() {
   if (!waiting.length || turn || speaker.busy || stage.dataset.state !== 'idle') return;
   const lines = waiting.splice(0).slice(-4);
-  chat.show();
-  chat.add('assistant', lines.join('\n\n'));
+  chat.tell('Live game updates', lines.join('\n\n'), { id: 'live' });
   if (!settings().voiceOn) return;
   speaker.begin();
   for (const line of lines) speaker.say(line);

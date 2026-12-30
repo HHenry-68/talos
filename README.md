@@ -54,11 +54,18 @@ Keys are stored unencrypted in this browser's `localStorage`, so use Talos on yo
 | Hold Space, or tap Space, the waveform or the core | Talk |
 | Esc, the square button, or tap the core | Stop |
 | `/` | Type |
-| Microphone button, top right | Turn "Hey Talos" on or off |
+| Microphone button | Turn "Hey Talos" on or off |
 | Speaker button | Mute or unmute spoken replies |
-| Tap Active Processes, Memory Summary or the Memory icon | Edit tasks, notes and memory |
-| Tap the news panel | Fetch fresh headlines (one search on your AI key) |
-| Tap a sports, insight or prediction panel | Refresh from ESPN's scoreboard (free, no key) |
+| Drag a window's title bar | Move it |
+| Drag any edge or corner | Resize it |
+| Drag it most of the way off a side, flick it at an edge, or press – | Slide it away |
+| Tap its name at the bottom | Bring it back |
+| × | Close it. Replies stay in History |
+| Double-click a title bar | Fill the panel, or go back |
+| Tidy, Clear | Arrange the open windows in a grid, or slide them all away |
+| Sports, News, Active, Tasks, Notes, Memory, History, System | Open that window |
+| Update, in News | Fetch fresh headlines (one search on your AI key) |
+| Update, in Sports | Refresh from ESPN's scoreboard (free, no key) |
 
 Things to try:
 
@@ -82,7 +89,8 @@ Things to try:
 - **The win chance** is worked out from betting odds. It is not a prediction by Talos.
 - **Speed:** ordinary answers and simple scores start speaking within about a second or two on a good connection. News needs a real web search, so Talos says "Let me check" first and answers a few seconds later.
 - **Costs:** Grok bills for tokens and for each search. "Low" thinking effort is the cheapest and quickest.
-- The Performance panel shows real figures a web page can read: frame rate, battery, app memory and network. The small charts are part of the artwork and carry no data.
+- **Windows:** each reply opens its own. After four, the oldest one you haven't moved slides away by itself. Sports, Notes and the other built-in windows remember their place; reply windows close on reload, but History keeps the conversation.
+- The System window shows real figures a web page can read: frame rate, battery, app memory and network.
 
 ## Adjust the look
 

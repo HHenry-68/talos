@@ -1,6 +1,5 @@
-// The conversation panel. All text from the model is added as text nodes, never as HTML.
-import { REGIONS } from './ui-map.js';
-import { place } from './stage.js';
+// What Talos says: a window for each reply, and the History window with the whole conversation.
+// All text from the model is added as text nodes, never as HTML.
 
 const LINKS = /\]\((https?:\/\/[^)\s]+)\)/g;
 const SOURCE_LINE = /\n\W*Sources?:[^\n]*\]\(http[^\n]*\s*$/i; // shown as chips instead
@@ -76,53 +75,46 @@ export function renderMarkdown(parent, source) {
 }
 
 export class Chat {
-  constructor() {
-    this.panel = document.getElementById('chat');
+  constructor(desk) {
+    this.desk = desk;
     this.log = document.getElementById('log');
-    this.expandButton = document.getElementById('chat-expand');
-    this.expandButton.onclick = () => this.expand(!this.expanded);
-    document.getElementById('chat-hide').onclick = () => this.hide();
-    for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
-      this.log.addEventListener(type, () => { this.scrolled = true; }, { passive: true });
-    }
+    addEventListener('talos:panel', ({ detail }) => { if (detail === 'history') this.toEnd(); });
   }
 
-  show() { this.panel.hidden = false; }
-  hide() { this.expand(false); this.panel.hidden = true; }
-
-  expand(on) {
-    this.expanded = on;
-    place(this.panel, on ? REGIONS.chatExpanded : REGIONS.chat);
-    this.expandButton.textContent = on ? 'Collapse' : 'Expand';
-    this.expandButton.setAttribute('aria-expanded', on);
-    this.follow();
-  }
-
-  // Keep the start of the newest message in view, so a long reply reads from the top,
-  // until the user scrolls for themselves.
-  follow() {
-    if (this.scrolled || !this.anchor) return;
-    this.log.scrollTop = this.anchor.offsetTop - this.log.offsetTop;
-  }
+  toEnd() { this.log.scrollTop = this.log.scrollHeight; }
 
   load(messages) {
     for (const message of messages) this.add(message.role, message.content);
   }
 
+  // Adds to the history only.
   add(role, text = '') {
     const node = this.log.appendChild(make('div', `msg ${role}`));
     if (role === 'assistant') this.fill(node, text);
     else node.textContent = text;
     while (this.log.children.length > 60) this.log.firstChild.remove();
-    this.anchor = node;
-    this.scrolled = false;
-    this.follow();
+    this.toEnd();
     return node;
   }
 
-  // Creates a reply that re-renders at most once a frame while tokens stream in.
-  stream() {
-    const node = this.add('assistant');
+  // Something Talos says without being asked. Messages with the same id share a window, newest first.
+  tell(title, text, { id, alert } = {}) {
+    this.add('assistant', text);
+    const { body } = this.desk.reply(title, { id, alert });
+    const node = make('div', 'msg assistant');
+    this.fill(node, text);
+    body.prepend(node);
+    body.scrollTop = 0;
+    while (body.children.length > 30) body.lastChild.remove();
+  }
+
+  // Opens a window for a question and fills it as the answer streams in, at most once a frame.
+  turn(question) {
+    this.add('user', question);
+    const past = this.add('assistant');
+    const win = this.desk.reply(question);
+    const node = win.body.appendChild(make('div', 'msg assistant'));
+    const status = win.body.appendChild(make('p', 'waiting', 'Thinking…'));
     let text = '';
     let queued = false;
     let done = false;
@@ -130,16 +122,29 @@ export class Chat {
       queued = false;
       if (done) return; // a late frame must not wipe the source chips
       renderMarkdown(node, text);
-      this.follow();
+      status.hidden = Boolean(text);
     };
+    const end = (sources) => {
+      done = true;
+      status.remove();
+      for (const target of [node, past]) this.fill(target, text, sources);
+      this.toEnd();
+    };
+    const drop = () => { done = true; past.remove(); this.desk.close(win); };
     return {
+      note: (label) => { status.textContent = label; },
       push: (delta) => {
         text += delta;
         if (!queued) { queued = true; requestAnimationFrame(draw); }
       },
       reset: () => { text = ''; draw(); },
-      finish: (sources) => { done = true; this.fill(node, text, sources); this.follow(); },
-      discard: () => { if (!text) node.remove(); else draw(); },
+      finish: end,
+      discard: () => { if (text) end(); else drop(); },
+      fail: (message) => {
+        if (text) end(); else { done = true; past.remove(); node.remove(); status.remove(); }
+        win.body.append(make('div', 'msg error', message));
+        this.add('error', message);
+      },
     };
   }
 
@@ -158,5 +163,5 @@ export class Chat {
     }
   }
 
-  clear() { this.log.replaceChildren(); this.hide(); }
+  clear() { this.log.replaceChildren(); this.desk.reset(); }
 }

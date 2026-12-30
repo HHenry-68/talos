@@ -3,16 +3,17 @@
 Static PWA: plain HTML, CSS and ES modules, no build step and no runtime dependencies.
 
 ## Rules
-- **Use the photo, don't recreate it.** `assets/interface.webp` is the interface. Never redraw its panels in HTML, CSS or SVG. Overlays only add light, or mask the sample text baked into the photo with live text.
+- **Use the photo, don't recreate it.** `assets/workspace.webp` is the interface. Never redraw its frames in HTML, CSS or SVG. Overlays add light, mask the sample text baked into the photo, or are windows inside the big empty panel.
 - All overlay positions live in `js/ui/ui-map.js` as percentages of the photo (`at()` converts photo pixels).
 - **Secrets:** keys live in `localStorage` only. Never log them, put them in URLs, source or commits.
+- A window's content is a `[data-panel]` element in `index.html`; its dock button is `[data-open]`. Boxes are percentages of the desk. Panel layouts persist in `localStorage` (`talos.windows`); reply windows don't.
 - Panels must show real data or say there is none. Never add made-up figures.
 - Model output is untrusted: render it as text nodes, link only http(s), validate tool arguments.
 - When adding a JS file, add it to `SHELL` in `sw.js`. Bump `CACHE` there when removing files.
 
 ## Layout
 - `js/main.js`: wiring, app state (idle, listening, thinking, speaking), keyboard
-- `js/ui/`: `ui-map`, `stage` (places overlays), `animation` (canvas), `chat`, `panels`, `settings-panel`, `drawer`
+- `js/ui/`: `ui-map`, `stage` (places overlays), `animation` (canvas), `windows` (`Desk`: the movable windows, dock and tray), `chat` (a window per reply, plus the History log), `panels` (sports, news, activity, system), `drawer` (tasks, notes, memory), `settings-panel`
 - `js/ai/`: `providers` (Grok or Groq), `grok` (Responses API client and SSE, used for both), `agent` (tool loop), `prompt`, `feeds` (headline panels), `errors`
 - `js/ai/verify.js` decides which questions need a lookup; `js/ai/search.js` runs searches and checks the provider's record that one happened; `js/tools/scores.js` reads ESPN and words the result
 - `js/tools/news.js`: sports headlines from ESPN and Bleacher Report, listed without the AI
