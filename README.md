@@ -88,7 +88,8 @@ Things to try:
 - **News, prices and similar questions need proof of a search.** If the AI service has no record of one, Talos says it couldn't confirm the answer. A searched answer can still be wrong, so check the linked sources when it matters.
 - **The win chance** is worked out from betting odds. It is not a prediction by Talos.
 - **Speed:** ordinary answers and simple scores start speaking within about a second or two on a good connection. News needs a real web search, so Talos says "Let me check" first and answers a few seconds later.
-- **Voice delays:** Fish Audio's free engine has no speed guarantee. If a sentence takes more than 4 seconds, Chrome's voice reads the rest of that reply. The System window shows the last wait.
+- **Bronze, Talos's own voice,** is made on your device, free and without limits. It downloads once (110 MB), then works with no voice key. Talos times it at each start and uses Fish Audio if the device is too slow. The System window shows which voice is in use and its speed; above 1x keeps up with talking. Choose the voice in Settings. Licence and use limits: `voice/bronze/NOTICE.md`.
+- **Voice delays:** Fish Audio's free engine has no speed guarantee. If a sentence takes more than 4 seconds, Chrome's voice reads the rest of that reply.
 - **Costs:** Grok bills for tokens and for each search. "Low" thinking effort is the cheapest and quickest.
 - **Windows:** each reply opens its own. After four, the oldest one you haven't moved slides away by itself. Sports, Notes and the other built-in windows remember their place; reply windows close on reload, but History keeps the conversation.
 - The System window shows real figures a web page can read: frame rate, battery, app memory and network.

@@ -3,7 +3,7 @@ const KEY = 'talos.settings';
 const DEFAULTS = {
   // grokKey holds the Grok or Groq key; ai/providers.js tells them apart.
   grokKey: '', grokModel: '', effort: 'low',
-  fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
+  voiceEngine: 'bronze', fishKey: '', fishVoice: '', fishModel: 's3-pro-free',
   voiceOn: true, wakeOn: false, topics: 'NFL, top world news, technology',
 };
 

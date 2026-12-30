@@ -12,6 +12,7 @@ import { ask } from './ai/agent.js';
 import { refreshFeeds, refreshSports } from './ai/feeds.js';
 import { explain } from './ai/errors.js';
 import { isReady } from './net/endpoints.js';
+import { bronze, startBronze } from './voice/bronze.js';
 import { Speaker, prepare } from './voice/tts.js';
 import { Mic } from './voice/mic.js';
 import { SentenceSplitter } from './voice/speech-text.js';
@@ -163,6 +164,24 @@ function prepareVoice() {
 }
 addEventListener('talos:settings', prepareVoice);
 prepareVoice();
+
+// Talos's own voice loads in the background. The old one speaks until it is ready.
+let announced = false;
+async function loadBronze() {
+  const outcome = await startBronze();
+  if (bronze.state === 'ready') prepareVoice();
+  if (outcome === 'new') toast('Bronze is ready. Talos will use his new voice from now on.', { ms: 10000 });
+  if (outcome === 'slow') toast('This device is too slow for the Bronze voice, so Talos will keep using the other one. You can choose in Settings.', { ms: 12000 });
+  if (outcome === 'failed') toast('The Bronze voice could not load. Talos will use the other one and try again next time.', { ms: 10000 });
+}
+addEventListener('talos:bronze', () => {
+  panels.tick();
+  if (bronze.state !== 'downloading' || announced) return;
+  announced = true;
+  toast("Downloading Talos's new voice, Bronze (110 MB, once). The System window shows how far along it is.", { ms: 12000 });
+});
+addEventListener('talos:settings', loadBronze);
+setTimeout(loadBronze, 1500);
 addEventListener('talos:voice', ({ detail }) => panels.setVoice(detail));
 addEventListener('talos:wait', ({ detail }) => toast(`The AI service's usage limit was reached. Continuing in ${detail} seconds.`, { ms: detail * 1000 }));
 
