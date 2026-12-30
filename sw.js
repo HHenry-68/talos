@@ -1,12 +1,12 @@
 // Offline app shell. Serves the saved copy at once. Changing CACHE is what publishes an update.
 // Requests to other origins are never touched or stored.
-const CACHE = 'talos-v21';
+const CACHE = 'talos-v22';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'assets/workspace.webp',
   'assets/fonts/roboto-condensed-latin-400-normal.woff2', 'assets/fonts/roboto-condensed-latin-600-normal.woff2',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
   ...['main', 'net/endpoints', 'ui/ui-map', 'ui/stage', 'ui/animation', 'ui/chat', 'ui/panels', 'ui/windows', 'ui/settings-panel', 'ui/drawer',
-    'ai/grok', 'ai/verify', 'ai/search', 'ai/providers', 'ai/agent', 'ai/prompt', 'ai/errors', 'ai/feeds', 'voice/audio', 'voice/tts', 'voice/mic', 'voice/speech-text',
+    'ai/grok', 'ai/verify', 'ai/search', 'ai/providers', 'ai/agent', 'ai/prompt', 'ai/errors', 'ai/feeds', 'voice/audio', 'voice/tts', 'voice/speed', 'voice/mic', 'voice/speech-text',
     'tools/index', 'tools/scores', 'tools/news', 'tools/feed', 'tools/live', 'tools/alarms', 'storage/db', 'storage/memory', 'storage/settings'].map((name) => `js/${name}.js`),
 ];
 

@@ -20,7 +20,7 @@ Static PWA: plain HTML, CSS and ES modules, no build step and no runtime depende
 - `relay/worker.js`: Cloudflare Worker that passes Bleacher Report's feed through live. Deployed by hand in the owner's Cloudflare account; its address goes in `RELAY` in `news.js` and in the CSP (exact host, no wildcard). The saved copy is the fallback
 - `js/tools/live.js`: follows one game (ESPN `summary?event=`), polled every 12 seconds; `whatsNew` decides what is worth saying. No AI
 - `scripts/headlines.mjs`: run by `.github/workflows/headlines.yml` every 30 minutes; force-pushes Bleacher Report headlines to the one-commit `headlines` branch, since that feed sends no CORS header
-- `js/voice/`: `tts` (Fish queue and browser fallback), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
+- `js/voice/`: `tts` (Fish queue and browser fallback), `speed` (the voice speed check), `mic` (push-to-talk, wake word), `speech-text` (sentence splitting), `audio`
 - `js/tools/`: `index` (tool schemas and handlers), `alarms` (timers, reminders)
 - `js/storage/`: `settings` (localStorage), `db` (IndexedDB), `memory` (history, about me)
 - `js/net/endpoints.js`: where API requests go and with which credentials

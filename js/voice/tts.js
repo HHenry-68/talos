@@ -45,8 +45,8 @@ class Clip {
 }
 
 // Resolves as soon as Fish starts sending audio; the rest keeps arriving in the background.
-export async function synthesize(text, signal, onDone) {
-  const { fishVoice, fishModel } = settings();
+export async function synthesize(text, signal, onDone, fishVoice = settings().fishVoice) {
+  const { fishModel } = settings();
   const { url, headers } = await endpoint('fish', '/v1/tts');
   let response;
   try {

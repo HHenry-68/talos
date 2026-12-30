@@ -12,6 +12,7 @@ import { ask } from './ai/agent.js';
 import { refreshFeeds, refreshSports } from './ai/feeds.js';
 import { explain } from './ai/errors.js';
 import { isReady } from './net/endpoints.js';
+import { checkSpeed, noteWait } from './voice/speed.js';
 import { Speaker, prepare } from './voice/tts.js';
 import { Mic } from './voice/mic.js';
 import { SentenceSplitter } from './voice/speech-text.js';
@@ -163,7 +164,21 @@ function prepareVoice() {
 }
 addEventListener('talos:settings', prepareVoice);
 prepareVoice();
-addEventListener('talos:voice', ({ detail }) => panels.setVoice(detail));
+addEventListener('talos:voice', ({ detail }) => { panels.setVoice(detail); noteWait(detail); });
+
+let checking = false;
+async function speedCheck() {
+  if (checking) return;
+  checking = true;
+  halt();
+  setState('idle');
+  const button = document.querySelector('[data-action=speed]');
+  const label = button.textContent;
+  button.disabled = true;
+  try { chat.tell('Voice speed check', await checkSpeed((step) => { button.textContent = step; }), { id: 'speed' }); }
+  catch { toast('The speed check could not finish. Try again.'); }
+  finally { checking = false; button.disabled = false; button.textContent = label; }
+}
 addEventListener('talos:wait', ({ detail }) => toast(`The AI service's usage limit was reached. Continuing in ${detail} seconds.`, { ms: detail * 1000 }));
 
 let refreshing = false;
@@ -193,6 +208,7 @@ const actions = {
   strategy: () => fill('Give me fantasy football strategy for '),
   world: updateFeeds,
   sports: updateSports,
+  speed: () => speedCheck(),
 };
 $('hotspots').addEventListener('click', (event) => actions[event.target.dataset.hotspot]?.());
 stage.addEventListener('click', (event) => actions[event.target.closest('[data-action]')?.dataset.action]?.());

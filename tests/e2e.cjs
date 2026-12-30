@@ -60,7 +60,7 @@ function tone() {
   page.on('pageerror', (e) => problems.push(e.message));
   const grok = [], fish = [], stock = []; // stock: fixed phrases, recorded ahead of time
   const STOCK = /^(Done\. |There are no windows|Let me check|Looking that up|One moment)/;
-  let fishDelay = 0;
+  let fishDelay = 0, slowVoice = 0;
   let script = [], fishStatus = 200;
   await context.route('https://api.x.ai/**', (route) => {
     const request = route.request();
@@ -107,9 +107,11 @@ function tone() {
   await context.route('https://api.fish.audio/**', async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (request.url().includes('/wallet/')) return route.fulfill({ headers: cors, json: { credit: '1.5', available_credit: '1.5' } });
     const body = request.postDataJSON();
     (STOCK.test(body.text) ? stock : fish).push({ headers: request.headers(), body, at: Date.now() });
     if (fishStatus !== 200) return route.fulfill({ status: fishStatus, headers: cors, json: { status: fishStatus, message: 'Invalid Token' } });
+    if (slowVoice && body.reference_id) await new Promise((resolve) => { setTimeout(resolve, slowVoice); });
     if (fishDelay) await new Promise((resolve) => { setTimeout(resolve, fishDelay); });
     route.fulfill({ headers: { ...cors, 'content-type': 'audio/pcm' }, body: tone() });
   });
@@ -537,6 +539,22 @@ function tone() {
     assert.equal(fish.at(-1).body.text, 'Quick again.');
     await state('idle');
     assert.match(await page.textContent('[data-region=statusLines]'), /s wait/);
+
+    // The speed check: a slow voice, then everything quick.
+    const spoken = () => page.locator('.win', { has: page.locator('.win-title', { hasText: 'Voice speed check' }) });
+    await page.click('[data-open=system]');
+    slowVoice = 2800;
+    await page.click('[data-action=speed]');
+    await page.waitForFunction(() => /The voice you picked is the slow part/.test(document.querySelector('#log').textContent), null, { timeout: 14000 });
+    assert.match(await spoken().first().textContent(), /Reaching Fish: 0\.\d+s.*Your voice: 2\.\d+s, then 2\.\d+s.*standard voice: 0\.\ds.*handed to Chrome 1 time.*\$1\.50/s);
+    await page.screenshot({ path: path.join(shots, 'speed.png') });
+    slowVoice = 0;
+    await page.click('[data-action=speed]');
+    await page.waitForFunction(() => /Fish is quick right now/.test(document.querySelector('#log').textContent), null, { timeout: 9000 });
+    assert.equal(await spoken().count(), 1, 'repeat checks share a window');
+    await spoken().locator('[aria-label=Close]').click();
+    await page.waitForTimeout(350);
+    await page.click('[data-open=system]');
     await win('Tell me a story').locator('[aria-label=Close]').click();
     await win('And another').locator('[aria-label=Close]').click();
     await page.waitForTimeout(350);
