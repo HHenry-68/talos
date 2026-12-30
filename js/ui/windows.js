@@ -20,6 +20,14 @@ function control(label, text, onclick) {
   return button;
 }
 
+// "Tidy", "clear the screen", "Talos, tidy up my windows please". Whole phrases only, so "clear my tasks" is left alone.
+const PLACE = "(?: (?:up|away|off|out))?(?: (?:(?:all|all of|everything on) )?(?:(?:the|my|your|these|those) )?(?:screen|windows?|desk|box|panel|workspace|everything|all|it|this|that|them)(?: (?:up|away|off|out))?)?";
+const COMMAND = new RegExp(`^(?:(?:hey |ok |okay )?talos,? )?(?:(?:please|can you|could you|will you|would you|now) )*(?:(tidy|organi[sz]e|arrange|straighten)|(clear))${PLACE}(?:,? (?:please|for me|now|talos))*[.!?]*$`, 'i');
+export function windowCommand(text) {
+  const match = text.trim().match(COMMAND);
+  return match ? (match[1] ? 'tidy' : 'clear') : null;
+}
+
 export class Desk {
   constructor() {
     this.area = document.getElementById('area');
@@ -49,7 +57,7 @@ export class Desk {
       if (old ? old.open : id === 'sports') this.open(id);
     }
     document.getElementById('tidy').onclick = () => this.tidy();
-    document.getElementById('clear').onclick = () => { for (const win of this.showing()) this.putAway(win); };
+    document.getElementById('clear').onclick = () => this.clear();
   }
 
   showing() { return [...this.windows.values()].filter((w) => w.open); }
@@ -195,6 +203,8 @@ export class Desk {
     const [x, y] = SPOTS.reduce((best, spot) => (overlap(spot) < overlap(best) - 1 ? spot : best));
     return { x, y, w: size.w };
   }
+
+  clear() { for (const win of this.showing()) this.putAway(win); }
 
   // Lays everything out in a neat grid.
   tidy() {

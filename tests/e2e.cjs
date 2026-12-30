@@ -458,6 +458,26 @@ function tone() {
     assert.equal(all.length, 3);
     for (const p of all) for (const q of all) if (p !== q) assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], 'tidy leaves no overlap');
     await page.screenshot({ path: path.join(shots, 'tidy.png') });
+    const asked = grok.length;
+    const heard = await page.evaluate(async () => {
+      const { windowCommand } = await import('./js/ui/windows.js');
+      return ['Tidy.', 'tidy up', 'Talos, tidy up the windows please', 'Can you organize my screen?', 'clear', 'Clear the screen', 'clear all the windows', 'clear everything',
+        'clear my tasks', 'Clear history', 'tidy my notes', 'How do I clear the screen on a Chromebook?', 'Is the sky clear?', 'clear skies tomorrow?', 'organize a trip to Ohio'].map(windowCommand);
+    });
+    assert.deepEqual(heard, [...Array(4).fill('tidy'), ...Array(4).fill('clear'), ...Array(7).fill(null)]);
+    await drag(await head(one), 40, 40);
+    await say('Clear the screen');
+    await page.waitForFunction(() => !document.querySelector('.win:not([hidden])'));
+    await page.click('.chip:has-text("Window one")');
+    await page.click('[data-open=sports]');
+    await state('idle');
+    await say('Tidy up');
+    await page.waitForTimeout(300);
+    const pair = [await box(one), await box(win('Sports'))].sort((p, q) => p.x - q.x);
+    assert.ok(pair[0].x + pair[0].width <= pair[1].x, 'tidied by request');
+    assert.equal(grok.length, asked, 'window commands skip the AI');
+    assert.ok(fish.some((f) => f.body.text === 'All tidy.'));
+    await state('idle');
     await one.locator('[aria-label=Close]').click();
     await page.waitForTimeout(350);
     assert.equal(await one.count(), 0);

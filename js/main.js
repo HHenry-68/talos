@@ -1,7 +1,7 @@
 import { buildStage, el } from './ui/stage.js';
 import { Animation } from './ui/animation.js';
 import { Chat } from './ui/chat.js';
-import { Desk } from './ui/windows.js';
+import { Desk, windowCommand } from './ui/windows.js';
 import { Panels } from './ui/panels.js';
 import { initSettings, openSettings } from './ui/settings-panel.js';
 import { initDrawer } from './ui/drawer.js';
@@ -79,6 +79,18 @@ async function send(text) {
   if (!text) return;
   halt();
   if (/^(stop|cancel|never ?mind|be quiet|shut up)[.!]?$/i.test(text)) return setState('idle');
+  const command = windowCommand(text);
+  if (command) {
+    const any = desk.showing().length > 0;
+    desk[command]();
+    setState('idle');
+    if (settings().voiceOn) {
+      speaker.begin();
+      speaker.say(!any ? 'Nothing is open.' : command === 'tidy' ? 'All tidy.' : 'All clear.', { stock: true });
+      speaker.finish();
+    }
+    return;
+  }
   if (!(await isReady('grok'))) {
     toast(explain({ kind: 'nokey' }));
     prompt.value = text; // keep what they typed

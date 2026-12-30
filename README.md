@@ -62,7 +62,7 @@ Keys are stored unencrypted in this browser's `localStorage`, so use Talos on yo
 | Tap its name at the bottom | Bring it back |
 | × | Close it. Replies stay in History |
 | Double-click a title bar | Fill the panel, or go back |
-| Tidy, Clear | Arrange the open windows in a grid, or slide them all away |
+| Tidy, Clear (or say "Tidy up" or "Clear the screen") | Arrange the open windows in a grid, or slide them all away |
 | Sports, News, Active, Tasks, Notes, Memory, History, System | Open that window |
 | Update, in News | Fetch fresh headlines (one search on your AI key) |
 | Update, in Sports | Refresh from ESPN's scoreboard (free, no key) |
