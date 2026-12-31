@@ -304,10 +304,10 @@ function tone() {
       const q = new URL(route.request().url()).searchParams;
       if (busy-- > 0) return route.fulfill({ headers: cors, json: { error: { code: 'cirrussearch-too-busy-error' } } });
       const json = q.get('action') === 'parse' ? { parse: { title: 'Super Bowl wins', text: table } }
-        : q.get('list') === 'search' ? { query: { search: [{ title: 'Red panda' }] } }
-          : q.get('prop') === 'pageimages' ? { query: { pages: [{ title: 'Red panda', pageimage: 'Red_panda_two.jpg' }] } }
+        : q.get('list') === 'search' ? { query: { search: [{ title: q.get('srsearch').includes('love') ? 'Jeremiah' : 'Red panda' }] } }
+          : q.get('prop')?.startsWith('pageimages') ? { query: { pages: [{ title: 'Red panda', pageimage: 'Red_panda_two.jpg' }] } }
             : q.get('generator') === 'images' ? { query: { pages: [file('Red panda one', 1), file('Red panda two', 2), file('A map', 3), { ...file('Red icon', 4), imageinfo: [{ mime: 'image/svg+xml' }] }] } }
-              : { query: { pages: [file('Panda search', 1), file('Red panda one', 2), file('Panda blocked', 3)] } };
+              : { query: { pages: q.get('gsrsearch').includes('Love') ? [file('USS Jeremiah ship', 1), file('Love boat', 2)] : [file('Red panda search', 1), file('Red panda one', 2), file('Red panda blocked', 3), file('Ship', 4)] } };
       return route.fulfill({ headers: cors, json });
     };
     await context.route('https://en.wikipedia.org/**', wiki);
@@ -320,12 +320,26 @@ function tone() {
     await pics.waitFor();
     await page.waitForTimeout(500);
     assert.equal(grok.length, asked, 'no AI needed');
-    assert.deepEqual(await pics.locator('figcaption span').allTextContents(), ['Red panda two', 'Red panda one', 'Panda search'], 'main picture first, icons and blocked ones dropped');
+    assert.deepEqual(await pics.locator('figcaption span').allTextContents(), ['Red panda two', 'Red panda one', 'Red panda search'], 'main picture first; icons, blocked and unrelated ones dropped');
     assert.equal(await pics.locator('figcaption a').first().textContent(), 'Ann Lee · CC BY 4.0');
     await pics.locator('button').first().click();
     assert.equal(await pics.locator('figure.big').count(), 1);
     await page.screenshot({ path: path.join(shots, 'pictures.png') });
     await state('idle');
+
+    // A player with few free photos: ESPN's, never ships.
+    await context.route('https://a.espncdn.com/**', (route) => route.fulfill({ headers: { 'content-type': 'image/svg+xml' }, body: pixel }));
+    await context.route(/site\.api\.espn\.com\/apis\/search/, (route) => route.fulfill({ headers: cors, json: { results: [
+      ...(/jeremiyah/i.test(route.request().url()) ? [{ type: 'player', contents: [{ displayName: 'Jeremiyah Love', subtitle: 'Arizona Cardinals', image: { default: 'https://a.espncdn.com/i/headshots/nfl/players/full/1.png' } }] }] : []),
+      { type: 'article', contents: [{ images: [{ name: 'Jeremiyah Love [600x400]', caption: 'Love runs', url: 'https://a.espncdn.com/photo/2026/0907/r1_600x400_3-2.jpg' }] }] }] } }));
+    for (const spelling of ['jeremiyah', 'jeremiah']) {
+      await say(`show me a picture of ${spelling} love`);
+      const shot = card(`show me a picture of ${spelling} love`, 'pictures');
+      await shot.waitFor();
+      assert.deepEqual(await shot.locator('figcaption span').allTextContents(), ['Love runs', 'Jeremiyah Love, Arizona Cardinals']);
+      assert.match(await page.locator('#log .msg.assistant').last().textContent(), /some pictures of Jeremiyah Love/);
+      await state('idle');
+    }
 
     script = [call('plan_chart', { source: 'wikipedia', title: 'Super Bowl wins by team', article: 'Super Bowl wins' }), call('pick_table', { table: 0, label_column: 0, value_columns: [1], wins: [99, 99] })];
     await say('Make a bar chart of Super Bowl wins by team');

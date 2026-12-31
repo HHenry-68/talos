@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planPictures } from '../js/tools/pictures.js';
+import { planPictures, sameName, names, readEspn } from '../js/tools/pictures.js';
 import { wantsChart, readSchedule, readBank, numberIn, chartFrom, givenChart, describeChart, number, digest } from '../js/tools/charts.js';
 import { ticks } from '../js/ui/cards.js';
 
@@ -12,6 +12,23 @@ test('knows when pictures are wanted, and of what', () => {
   };
   for (const [said, subject] of Object.entries(cases)) assert.equal(planPictures(said)?.subject, subject, said);
   for (const said of ['show me the score', 'show me my notes', 'what does it look like', 'describe the picture of health', 'who won best picture', 'more', 'draw me a dragon', 'What does the weather look like?']) assert.equal(planPictures(said), null, said);
+});
+
+test('matches people by name, allowing a small slip in the first name', () => {
+  for (const [a, b] of [['Jeremiyah Love', 'jeremiah love'], ["Ja'Marr Chase", 'jamar chase'], ['José Ramírez', 'jose ramirez'], ['Joe Burrow', 'joe burrow']]) assert.ok(sameName(a, b), `${a} / ${b}`);
+  for (const [a, b] of [['Jordan Love', 'jeremiyah love'], ['Joe Burrow', 'Jon Burrow'], ['Chase Brown', 'jamar chase'], ['Colston Loveland', 'jeremiah love'], ['Love', 'Dove']]) assert.ok(!sameName(a, b), `${a} / ${b}`);
+  assert.ok(names('Two Red Panda Cubs', 'red pandas'));
+  assert.ok(!names('USS Jeremiah O\'Brien, a ship visitors love', 'jeremiyah love'));
+});
+
+test('takes only photos labelled with the athlete from ESPN', () => {
+  const photo = (name, id) => ({ name: `${name} [600x400]`, url: `https://a.espncdn.com/photo/2026/0907/${id}_600x400_3-2.jpg` });
+  const stories = { type: 'article', contents: [{ link: { web: 'https://www.espn.com/nfl/story/_/id/1' }, images: [photo('Jeremiyah Love', 'r1'), photo('Caleb Williams', 'r2')] }, { images: [photo('Jeremiyah Love', 'r1'), photo('Jeremiyah Love for FvF', 'r3'), { name: 'Jeremiyah Love', url: 'https://evil.example/photo/2026/1/r9_1.jpg' }] }] };
+  const player = { type: 'player', contents: [{ displayName: 'Jeremiyah Love', subtitle: 'Arizona Cardinals', image: { default: 'https://a.espncdn.com/i/headshots/nfl/players/full/4870808.png' }, link: { web: 'https://www.espn.com/nfl/player/_/id/4870808' } }] };
+  const found = readEspn({ results: [player, stories] }, 'jeremiyah love');
+  assert.deepEqual(found.pictures.map((p) => p.src.match(/r\d|headshots/)[0]), ['r1', 'r3', 'headshots']);
+  assert.deepEqual(readEspn({ results: [stories] }, 'jeremiah love'), { name: 'Jeremiyah Love', pictures: [] }, 'a misspelling points to the right name');
+  assert.deepEqual(readEspn({ results: [stories] }, 'red panda'), { name: null, pictures: [] });
 });
 
 test('knows when a graph is wanted', () => {

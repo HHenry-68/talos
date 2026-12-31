@@ -1,6 +1,6 @@
 // Offline app shell. Serves the saved copy at once. Changing CACHE is what publishes an update.
 // Requests to other origins are never touched or stored.
-const CACHE = 'talos-v25';
+const CACHE = 'talos-v26';
 const SHELL = [
   './', 'styles.css', 'manifest.webmanifest', 'assets/workspace.webp',
   'assets/fonts/roboto-condensed-latin-400-normal.woff2', 'assets/fonts/roboto-condensed-latin-600-normal.woff2',
